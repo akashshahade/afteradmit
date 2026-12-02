@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OAUTH_SIGN_IN_ENABLED, startProviderAuth } from "@/components/auth/oauth-buttons";
 import { createClient } from "@/lib/supabase/client";
+import { publicError } from "@/lib/error-text";
 
 type ProviderName = "google" | "linkedin_oidc";
 
@@ -89,7 +90,7 @@ export function ConnectedAccounts() {
     try {
       await startProviderAuth(provider, window.location.href, "link");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not connect");
+      toast.error(publicError(err, "Could not connect"));
       setBusy(null);
     }
   };
@@ -106,7 +107,7 @@ export function ConnectedAccounts() {
       toast.success("Disconnected");
       await load();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not disconnect");
+      toast.error(publicError(err, "Could not disconnect"));
     } finally {
       setBusy(null);
     }
@@ -185,7 +186,7 @@ export function ConnectedAccounts() {
                     await savePref("whatsapp", whatsapp.trim());
                     toast.success("WhatsApp number saved");
                   } catch (err) {
-                    toast.error(err instanceof Error ? err.message : "Could not save");
+                    toast.error(publicError(err, "Could not save"));
                   }
                 })();
               }}

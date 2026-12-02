@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/client";
 import { displayName, hasPortalAccess, initials, type Profile } from "@/lib/auth-profile";
 import { PROFILE_EVENT, type ProfileSyncDetail } from "@/lib/profile-sync";
 import { useInbox } from "@/lib/inbox";
+import { publicError } from "@/lib/error-text";
 
 const sections: NavSection[] = [
   { items: [{ label: "Overview", href: "/partner", icon: LayoutDashboard, exact: true }] },
@@ -60,7 +61,7 @@ export function PartnerShell({ children }: { children: React.ReactNode }) {
           if (org?.name) setOrgName(org.name);
         }
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not load partner session");
+        toast.error(publicError(e, "Could not load partner session"));
         router.replace("/login");
       } finally {
         setReady(true);

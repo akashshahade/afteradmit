@@ -33,6 +33,7 @@ import {
 } from "@/lib/community-live";
 import { milestones } from "@/lib/data";
 import { LogoLoader } from "@/components/brand/logo";
+import { publicError } from "@/lib/error-text";
 
 function PostDetail({ id }: { id: string }) {
   const router = useRouter();
@@ -135,7 +136,7 @@ function PostDetail({ id }: { id: string }) {
                       toast("Post deleted");
                       router.push("/student/community");
                     },
-                    (err) => toast.error(err instanceof Error ? err.message : "Could not delete the post"),
+                    (err) => toast.error(publicError(err, "Could not delete the post")),
                   );
                 },
                 onRemove: () => {
@@ -144,7 +145,7 @@ function PostDetail({ id }: { id: string }) {
                       toast("Post removed by moderator");
                       router.push(`/student/community/c/${post.community}`);
                     },
-                    (err) => toast.error(err instanceof Error ? err.message : "Could not remove the post"),
+                    (err) => toast.error(publicError(err, "Could not remove the post")),
                   );
                 },
                 onPin: () => {
@@ -152,7 +153,7 @@ function PostDetail({ id }: { id: string }) {
                   setPinned(next);
                   void moderatePost(post.id, { pinned: next }).catch((err) => {
                     setPinned(!next);
-                    toast.error(err instanceof Error ? err.message : "Could not pin the post");
+                    toast.error(publicError(err, "Could not pin the post"));
                   });
                 },
                 onLock: () => {
@@ -160,7 +161,7 @@ function PostDetail({ id }: { id: string }) {
                   setLocked(next);
                   void moderatePost(post.id, { locked: next }).catch((err) => {
                     setLocked(!next);
-                    toast.error(err instanceof Error ? err.message : "Could not lock replies");
+                    toast.error(publicError(err, "Could not lock replies"));
                   });
                 },
               }}
@@ -186,7 +187,7 @@ function PostDetail({ id }: { id: string }) {
                       setEditing(false);
                       toast.success("Post updated");
                     },
-                    (err) => toast.error(err instanceof Error ? err.message : "Could not update the post"),
+                    (err) => toast.error(publicError(err, "Could not update the post")),
                   );
                 }}
               >

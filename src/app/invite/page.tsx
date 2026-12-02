@@ -16,6 +16,7 @@ import { createClient } from "@/lib/supabase/client";
 import { daysUntil, normalizeInviteKey, type InviteRecord } from "@/lib/invites";
 import { isPasswordStrong, PASSWORD_RULES, passwordChecks, passwordScore } from "@/lib/password";
 import { cn } from "@/lib/utils";
+import { publicError } from "@/lib/error-text";
 
 function InviteCodeEntry({ initial, problem }: { initial: string; problem: string | null }) {
   const router = useRouter();
@@ -256,7 +257,7 @@ function InviteBody() {
       setSessionEmail(invite.email.toLowerCase());
       toast.success("Account created");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not create account");
+      toast.error(publicError(err, "Could not create account"));
     } finally {
       setSubmitting(false);
     }

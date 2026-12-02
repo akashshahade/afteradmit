@@ -14,6 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { stages } from "@/lib/data";
 import { COUNTRY_OPTIONS } from "@/lib/countries";
 import { createClient } from "@/lib/supabase/client";
+import { publicError } from "@/lib/error-text";
 import { displayName, type Profile } from "@/lib/auth-profile";
 import {
   applyOnboardingRules,
@@ -128,12 +129,7 @@ function hiddenLabels(a: OnboardingAnswers) {
 }
 
 function errorMessage(err: unknown) {
-  if (err instanceof Error && err.message) return err.message;
-  if (err && typeof err === "object" && "message" in err) {
-    const msg = (err as { message?: unknown }).message;
-    if (typeof msg === "string" && msg.trim()) return msg;
-  }
-  return "Could not save onboarding";
+  return publicError(err, "Could not save onboarding");
 }
 
 function CountryPicker({

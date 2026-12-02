@@ -4,6 +4,7 @@ import * as React from "react";
 import { toast } from "sonner";
 
 import { createClient } from "@/lib/supabase/client";
+import { publicError } from "@/lib/error-text";
 
 export async function startProviderAuth(provider: "google" | "linkedin_oidc", redirectTo: string, mode: "sign-in" | "link" = "sign-in") {
   const supabase = createClient();
@@ -63,7 +64,7 @@ export function OAuthButtons({ nextPath }: { nextPath: string }) {
     try {
       await startProviderAuth(provider, `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not start sign-in");
+      toast.error(publicError(err, "Could not start sign-in"));
       setBusy(null);
     }
   };

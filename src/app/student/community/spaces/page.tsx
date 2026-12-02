@@ -16,6 +16,7 @@ import { SpaceIcon } from "@/components/community/space-icon";
 import type { Community } from "@/lib/community-data";
 import { loadSpaces } from "@/lib/community-live";
 import { createClient } from "@/lib/supabase/client";
+import { publicError } from "@/lib/error-text";
 
 function SpaceCard({ c, joined, onToggle }: { c: Community; joined: boolean; onToggle: () => void }) {
   return (
@@ -123,7 +124,7 @@ export default function SpacesDirectory() {
         toast(next ? `Joined ${c.name}` : `Left ${c.name}`, next ? { description: "It now appears in your sidebar." } : undefined);
       } catch (e) {
         setJoined((j) => ({ ...j, [c.id]: !next }));
-        toast.error(e instanceof Error ? e.message : "Could not update membership");
+        toast.error(publicError(e, "Could not update membership"));
       }
     })();
   };
@@ -217,7 +218,7 @@ export default function SpacesDirectory() {
                   setSuggestOpen(false);
                   toast.success("Suggestion sent", { description: "It is in your support requests." });
                 } catch (err) {
-                  toast.error(err instanceof Error ? err.message : "Could not send the suggestion");
+                  toast.error(publicError(err, "Could not send the suggestion"));
                 } finally {
                   setSuggesting(false);
                 }

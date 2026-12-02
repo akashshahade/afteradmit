@@ -14,6 +14,7 @@ import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { LogoLoader } from "@/components/brand/logo";
 import { getMyPartnerOrg, updatePartnerOrg, type PartnerOrg } from "@/lib/partner-live";
 import { AccountCard } from "@/components/account/account-card";
+import { publicError } from "@/lib/error-text";
 
 export default function PartnerSettings() {
   const [org, setOrg] = React.useState<PartnerOrg | null>(null);
@@ -30,7 +31,7 @@ export default function PartnerSettings() {
         setCompanyName(orgRow?.name ?? "");
         setContactEmail(orgRow?.contact_email ?? "");
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not load settings");
+        toast.error(publicError(e, "Could not load settings"));
       } finally {
         setLoading(false);
       }
@@ -47,7 +48,7 @@ export default function PartnerSettings() {
       setOrg(updated);
       toast.success("Profile saved");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not save profile");
+      toast.error(publicError(e, "Could not save profile"));
     } finally {
       setSaving(false);
     }

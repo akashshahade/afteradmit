@@ -15,6 +15,7 @@ import { uploadAvatar } from "@/lib/storage";
 import { publishProfile } from "@/lib/profile-sync";
 import { TwoFactorCard } from "@/components/account/two-factor";
 import { SignOutEverywhere, loginHrefForRole } from "@/components/account/sign-out-everywhere";
+import { publicError } from "@/lib/error-text";
 
 export function AccountCard() {
   const [profile, setProfile] = React.useState<Profile | null>(null);
@@ -31,7 +32,7 @@ export function AccountCard() {
       const supabase = createClient();
       const { data, error } = await supabase.rpc("get_my_profile");
       if (error) {
-        toast.error(error.message);
+        toast.error(publicError(error, "Something went wrong. Please try again."));
         return;
       }
       const row = (Array.isArray(data) ? data[0] : data) as Profile | null;
@@ -55,7 +56,7 @@ export function AccountCard() {
       publishProfile({ firstName: firstName.trim(), lastName: lastName.trim() });
       toast.success("Name saved");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not save name");
+      toast.error(publicError(err, "Could not save name"));
     } finally {
       setSaving(false);
     }
@@ -79,7 +80,7 @@ export function AccountCard() {
       setConfirm("");
       toast.success("Password updated");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not update password");
+      toast.error(publicError(err, "Could not update password"));
     } finally {
       setSaving(false);
     }
@@ -94,7 +95,7 @@ export function AccountCard() {
       publishProfile({ avatarUrl: url });
       toast.success("Photo updated");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not upload photo");
+      toast.error(publicError(err, "Could not upload photo"));
     } finally {
       setUploading(false);
     }
@@ -111,7 +112,7 @@ export function AccountCard() {
       publishProfile({ avatarUrl: null });
       toast.success("Photo removed");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not remove photo");
+      toast.error(publicError(err, "Could not remove photo"));
     } finally {
       setUploading(false);
     }

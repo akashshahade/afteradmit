@@ -48,6 +48,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { createClient } from "@/lib/supabase/client";
+import { publicError } from "@/lib/error-text";
 
 const reportReasons = ["Spam or self-promotion", "Harassment or bullying", "Sharing personal information", "Misinformation about visas or deadlines", "Breaks community rules", "Something else"];
 
@@ -96,7 +97,7 @@ export function ReportDialog({
                     p_note: "",
                   });
                   if (error) {
-                    toast.error(error.message);
+                    toast.error(publicError(error, "Something went wrong. Please try again."));
                     return;
                   }
                 }
@@ -178,7 +179,7 @@ export function ContentMenu({
               void createClient()
                 .rpc("set_post_saved", { p_post_id: postId, p_saved: true })
                 .then(({ error }) => {
-                  if (error) toast.error(error.message);
+                  if (error) toast.error(publicError(error, "Something went wrong. Please try again."));
                   else toast.success("Saved");
                 });
             }}
@@ -195,7 +196,7 @@ export function ContentMenu({
                 void createClient()
                   .rpc("hide_post", { p_post_id: postId })
                   .then(({ error }) => {
-                    if (error) toast.error(error.message);
+                    if (error) toast.error(publicError(error, "Something went wrong. Please try again."));
                     else toast.success("Hidden from your feed");
                   });
               }}
@@ -216,7 +217,7 @@ export function ContentMenu({
                   void createClient()
                     .rpc("mute_member", { p_user_id: authorId })
                     .then(({ error }) => {
-                      if (error) toast.error(error.message);
+                      if (error) toast.error(publicError(error, "Something went wrong. Please try again."));
                       else toast.success(`Muted ${author ?? "member"}`);
                     });
                 }}
@@ -307,7 +308,7 @@ export function ContentMenu({
                 void createClient()
                   .rpc("ban_from_space", { p_space_id: spaceId, p_user_id: authorId, p_reason: "" })
                   .then(({ error }) => {
-                    if (error) toast.error(error.message);
+                    if (error) toast.error(publicError(error, "Something went wrong. Please try again."));
                     else toast.success(`${author} is banned from this space`);
                   });
               }}

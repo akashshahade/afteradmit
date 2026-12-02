@@ -21,6 +21,7 @@ import { LiveRequests } from "@/components/support/live-requests";
 import { RoadmapEditor, SchoolTeam } from "@/components/university/school-tools";
 import { uploadCommunityImage } from "@/lib/storage";
 import { cn } from "@/lib/utils";
+import { publicError } from "@/lib/error-text";
 
 const UNI_TABS = ["Account", "School", "Notifications", "Billing", "Privacy & data", "Connected accounts", "Support"] as const;
 const UNI_NOTIFICATIONS = [
@@ -72,7 +73,7 @@ export default function UniversitySettingsPage() {
           }
         }
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not load settings");
+        toast.error(publicError(e, "Could not load settings"));
       } finally {
         setLoading(false);
       }
@@ -99,7 +100,7 @@ export default function UniversitySettingsPage() {
       setSettings(row);
       toast.success("School settings saved");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not save settings");
+      toast.error(publicError(e, "Could not save settings"));
     } finally {
       setSaving(false);
     }
@@ -247,7 +248,7 @@ export default function UniversitySettingsPage() {
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 if (!file) return;
-                void uploadCommunityImage(file).then(setLogoUrl).catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Could not upload the logo"));
+                void uploadCommunityImage(file).then(setLogoUrl).catch((err: unknown) => toast.error(publicError(err, "Could not upload the logo")));
               }}
             />
           </div>
@@ -259,7 +260,7 @@ export default function UniversitySettingsPage() {
                 void (async () => {
                   const supabase = createClient();
                   const { error } = await supabase.rpc("update_school_settings", { payload: { pause: settings?.paused_at ? "false" : "true" } });
-                  if (error) toast.error(error.message);
+                  if (error) toast.error(publicError(error, "Something went wrong. Please try again."));
                   else {
                     toast.success(settings?.paused_at ? "School resumed" : "School paused");
                     setSettings((current) => (current ? { ...current, paused_at: current.paused_at ? null : new Date().toISOString() } : current));
@@ -277,7 +278,7 @@ export default function UniversitySettingsPage() {
                 void (async () => {
                   const supabase = createClient();
                   const { error } = await supabase.rpc("update_school_settings", { payload: { archive: "true" } });
-                  if (error) toast.error(error.message);
+                  if (error) toast.error(publicError(error, "Something went wrong. Please try again."));
                   else toast.success("School archived");
                 })();
               }}
@@ -367,7 +368,7 @@ export default function UniversitySettingsPage() {
                     }).then(async (res) => {
                       const json = (await res.json()) as { url?: string; error?: string };
                       if (!res.ok || !json.url) {
-                        toast.error(json.error || "Could not start checkout");
+                        toast.error(publicError(json.error, "Could not start checkout"));
                         return;
                       }
                       window.location.href = json.url;

@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { publicError } from "@/lib/error-text";
 
 export type FormField = {
   name: string;
@@ -50,7 +51,7 @@ export function FormSheet({ config, onClose }: { config: FormSheetConfig | null;
                   toast.success(config.success, config.successDescription ? { description: config.successDescription } : undefined);
                   onClose();
                 } catch (err) {
-                  toast.error(err instanceof Error ? err.message : "Could not save");
+                  toast.error(publicError(err, "Could not save"));
                 }
               })();
             }}

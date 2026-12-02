@@ -41,6 +41,7 @@ import { DueBadge, StatusIcon, statusLabel } from "@/components/student/mileston
 import { isOverdue, milestones as allMilestones, stages, TODAY, type Milestone, type Provider } from "@/lib/data";
 import { loadProviders, logMarketplaceClick } from "@/lib/marketplace-live";
 import { answerChips, answersFromProfile, hiddenReason } from "@/lib/student-progress";
+import { publicError } from "@/lib/error-text";
 
 function addToGoogleCalendar(milestone: Milestone) {
   const day = milestone.due.replaceAll("-", "");
@@ -94,7 +95,7 @@ function FeedbackPrompt({ milestone }: { milestone: Milestone }) {
                     p_note: note,
                   });
                   if (error) {
-                    toast.error(error.message);
+                    toast.error(publicError(error, "Something went wrong. Please try again."));
                     return;
                   }
                   setSent(true);

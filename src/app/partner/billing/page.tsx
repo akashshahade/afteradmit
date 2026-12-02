@@ -13,6 +13,7 @@ import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { LogoLoader } from "@/components/brand/logo";
 import { FormSheet, type FormSheetConfig } from "@/components/shell/form-sheet";
 import { loadPartnerBilling, type PartnerBillingOverview } from "@/lib/partner-live";
+import { publicError } from "@/lib/error-text";
 
 function formatCents(cents: number, currency = "USD") {
   const sym = currency === "USD" ? "$" : `${currency} `;
@@ -39,7 +40,7 @@ export default function PartnerBilling() {
         const { data: capCents } = await createClient().rpc("my_spend_cap");
         if (typeof capCents === "number" && capCents > 0) setCap(Math.round(capCents / 100));
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not load billing");
+        toast.error(publicError(e, "Could not load billing"));
       } finally {
         setLoading(false);
       }
@@ -139,7 +140,7 @@ export default function PartnerBilling() {
                 body: JSON.stringify({ planId: plan.id }),
               }).then(async (res) => {
                 const json = (await res.json()) as { url?: string; error?: string };
-                if (!res.ok || !json.url) toast.error(json.error || "Could not start checkout");
+                if (!res.ok || !json.url) toast.error(publicError(json.error, "Could not start checkout"));
                 else window.location.href = json.url;
               });
             }}

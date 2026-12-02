@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { createClient } from "@/lib/supabase/client";
+import { publicError } from "@/lib/error-text";
 
 type Row = { id: string; subject: string; body: string; status: string; created_at: string };
 
@@ -53,7 +54,7 @@ export function LiveRequests() {
                 toast.success("Request sent");
                 await load();
               } catch (err) {
-                toast.error(err instanceof Error ? err.message : "Could not send");
+                toast.error(publicError(err, "Could not send"));
               } finally {
                 setSending(false);
               }

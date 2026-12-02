@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createClient } from "@/lib/supabase/client";
+import { publicError } from "@/lib/error-text";
 
 type Invite = { email: string; name: string; role_label: string; kind: string; school_name: string | null; status: string };
 
@@ -67,7 +68,7 @@ function StaffInviteForm() {
       await accept();
       toast.success("You're in");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not accept the invite");
+      toast.error(publicError(err, "Could not accept the invite"));
     } finally {
       setBusy(false);
     }

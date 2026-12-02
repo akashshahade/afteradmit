@@ -13,6 +13,7 @@ import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { LiveRequests } from "@/components/support/live-requests";
 import { milestones } from "@/lib/data";
 import { createClient } from "@/lib/supabase/client";
+import { publicError } from "@/lib/error-text";
 
 type Role = "student" | "admin" | "partner" | "university";
 type Faq = { q: string; a: string };
@@ -77,7 +78,7 @@ export function HelpCenter({ role }: { role: Role }) {
       setMessage("");
       toast.success("Message sent", { description: "It is listed with your requests." });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not send");
+      toast.error(publicError(err, "Could not send"));
     } finally {
       setSending(false);
     }

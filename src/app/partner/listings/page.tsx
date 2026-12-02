@@ -35,6 +35,7 @@ import {
   deletePartnerListing,
   type PartnerListing,
 } from "@/lib/partner-live";
+import { publicError } from "@/lib/error-text";
 
 function formatUpdated(iso: string) {
   const d = Math.round((Date.now() - new Date(iso).getTime()) / 86_400_000);
@@ -286,7 +287,7 @@ function ListingsInner() {
       const rows = await listPartnerListings();
       setItems(rows.map(partnerListingToListing));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not load listings");
+      toast.error(publicError(e, "Could not load listings"));
     } finally {
       setLoading(false);
     }
@@ -392,7 +393,7 @@ function ListingsInner() {
                               update(l.id, { status: "Paused" });
                               toast("Listing paused");
                             } catch (e) {
-                              toast.error(e instanceof Error ? e.message : "Could not pause listing");
+                              toast.error(publicError(e, "Could not pause listing"));
                             }
                           })();
                         }}
@@ -408,7 +409,7 @@ function ListingsInner() {
                               update(l.id, { status: "Live" });
                               toast.success("Listing resumed");
                             } catch (e) {
-                              toast.error(e instanceof Error ? e.message : "Could not resume listing");
+                              toast.error(publicError(e, "Could not resume listing"));
                             }
                           })();
                         }}
@@ -434,7 +435,7 @@ function ListingsInner() {
                             setItems((xs) => [partnerListingToListing(saved), ...xs]);
                             toast.success("Listing duplicated as a draft");
                           } catch (e) {
-                            toast.error(e instanceof Error ? e.message : "Could not duplicate listing");
+                            toast.error(publicError(e, "Could not duplicate listing"));
                           }
                         })();
                       }}
@@ -528,7 +529,7 @@ function ListingsInner() {
               description: draft ? "It stays off the marketplace until you submit it." : "AfterAdmit will review within 1 business day.",
             });
           } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Could not save listing");
+            toast.error(publicError(e, "Could not save listing"));
             throw e;
           }
         }}
@@ -553,7 +554,7 @@ function ListingsInner() {
                     toast("Listing deleted");
                     setDeleting(null);
                   } catch (e) {
-                    toast.error(e instanceof Error ? e.message : "Could not delete listing");
+                    toast.error(publicError(e, "Could not delete listing"));
                   }
                 })();
               }}

@@ -75,6 +75,7 @@ import {
   progressPayload,
   type OnboardingAnswers,
 } from "@/lib/student-progress";
+import { publicError } from "@/lib/error-text";
 
 const tabs = [
   { k: "profile", l: "Profile", i: UserRound },
@@ -177,7 +178,7 @@ function ProfileTab() {
       await refresh();
       toast.success("Profile saved");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not save");
+      toast.error(publicError(e, "Could not save"));
     } finally {
       setSaving(false);
     }
@@ -216,7 +217,7 @@ function ProfileTab() {
                     await refresh();
                     toast.success("Photo removed");
                   } catch (e) {
-                    toast.error(e instanceof Error ? e.message : "Could not remove photo");
+                    toast.error(publicError(e, "Could not remove photo"));
                   }
                 })();
               }}
@@ -241,7 +242,7 @@ function ProfileTab() {
                     await refresh();
                     toast.success("Photo uploaded");
                   } catch (err) {
-                    toast.error(err instanceof Error ? err.message : "Upload failed");
+                    toast.error(publicError(err, "Upload failed"));
                   } finally {
                     setUploading(false);
                   }
@@ -363,7 +364,7 @@ function JourneyTab() {
       await refresh();
       toast.success("Roadmap updated", { description: "Milestones were added or hidden to match." });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not update journey");
+      toast.error(publicError(e, "Could not update journey"));
     } finally {
       setSaving(false);
     }
@@ -475,7 +476,7 @@ function AccountTab() {
       setConfirm("");
       toast.success("Password updated");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not update password");
+      toast.error(publicError(err, "Could not update password"));
     } finally {
       setSaving(false);
     }
@@ -636,7 +637,7 @@ function BillingTab() {
                         if (!res.ok || !json.url) throw new Error(json.error || "Could not start checkout");
                         window.location.href = json.url;
                       } catch (e) {
-                        toast.error(e instanceof Error ? e.message : "Could not start checkout");
+                        toast.error(publicError(e, "Could not start checkout"));
                       } finally {
                         setBusy(null);
                       }

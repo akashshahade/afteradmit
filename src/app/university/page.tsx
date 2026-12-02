@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { requestTour } from "@/components/shell/demo-tour";
 import { KpiCard } from "@/components/charts/chart-bits";
+import { publicError } from "@/lib/error-text";
 import { createClient } from "@/lib/supabase/client";
 import { DismissButton, useWelcomeBanner, WelcomeBanner } from "@/components/shell/workspace-welcome";
 import { inviteLinkPath } from "@/lib/invites";
@@ -86,16 +87,15 @@ export default function UniversityOverviewPage() {
       }
       setProgressByEmail(map);
     } catch (err) {
-      const message =
+      setRows([]);
+      const raw =
         err instanceof Error
           ? err.message
           : err && typeof err === "object" && "message" in err
             ? String((err as { message: unknown }).message)
             : "";
-      setRows([]);
-      if (message && !/not authorized|not authenticated|could not choose the best candidate/i.test(message)) {
-        toast.error(message);
-      }
+      if (/not authorized|not authenticated/i.test(raw)) return;
+      toast.error(publicError(err, "Could not load the class"));
     } finally {
       setLoading(false);
     }

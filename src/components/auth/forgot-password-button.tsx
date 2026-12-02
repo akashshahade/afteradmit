@@ -7,14 +7,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { publicError } from "@/lib/error-text";
 import { createClient } from "@/lib/supabase/client";
 
 export function friendlyAuthError(err: unknown, fallback = "Something went wrong") {
-  const msg = err instanceof Error ? err.message : "";
-  if (!msg || msg.includes("NEXT_PUBLIC_") || msg.includes("SUPABASE")) {
-    return "Service temporarily unavailable. Please try again shortly.";
-  }
-  return msg || fallback;
+  return publicError(err, fallback);
 }
 
 type Portal = "student" | "university" | "partner" | "admin";

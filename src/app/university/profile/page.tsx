@@ -13,6 +13,7 @@ import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { createClient } from "@/lib/supabase/client";
 import { displayName, type Profile } from "@/lib/auth-profile";
 import { SignOutEverywhere } from "@/components/account/sign-out-everywhere";
+import { publicError } from "@/lib/error-text";
 
 export default function UniversityProfilePage() {
   const router = useRouter();
@@ -35,7 +36,7 @@ export default function UniversityProfilePage() {
         setLastName(row?.last_name ?? "");
         setHandle(row?.handle ?? "");
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not load profile");
+        toast.error(publicError(e, "Could not load profile"));
       } finally {
         setLoading(false);
       }
@@ -58,7 +59,7 @@ export default function UniversityProfilePage() {
       setProfile(row);
       toast.success("Profile saved");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not save profile");
+      toast.error(publicError(e, "Could not save profile"));
     } finally {
       setSaving(false);
     }

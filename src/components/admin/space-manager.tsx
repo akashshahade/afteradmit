@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { createClient } from "@/lib/supabase/client";
 import { uploadCommunityImage } from "@/lib/storage";
 import type { AdminSpace, SpaceModerator } from "@/lib/admin-live";
+import { publicError } from "@/lib/error-text";
 
 const colors = ["#18181B", "#FF4500", "#2563EB", "#15803D", "#DB2777", "#7C3AED"];
 
@@ -90,7 +91,7 @@ export function SpaceManager({
       toast.success(kind === "cover" ? "Cover updated" : "Space photo updated");
       onSaved();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not upload");
+      toast.error(publicError(err, "Could not upload"));
     }
   };
 
@@ -111,7 +112,7 @@ export function SpaceManager({
       toast.success(on ? `${person.name || person.email} can moderate` : "Moderator removed");
       onSaved();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not update moderators");
+      toast.error(publicError(err, "Could not update moderators"));
     }
   };
 
@@ -136,7 +137,7 @@ export function SpaceManager({
       onSaved();
       onClose();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not save the space");
+      toast.error(publicError(err, "Could not save the space"));
     } finally {
       setSaving(false);
     }

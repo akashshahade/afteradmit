@@ -19,6 +19,7 @@ import {
 import type { Profile } from "@/lib/auth-profile";
 import { PROFILE_EVENT, type ProfileSyncDetail } from "@/lib/profile-sync";
 import type { ProgramDates } from "@/lib/university-batches";
+import { publicError } from "@/lib/error-text";
 
 type StudentStore = {
   ready: boolean;
@@ -68,7 +69,7 @@ async function persistAll(list: Milestone[]) {
   const { error } = await supabase.from("milestone_progress").upsert(rows, {
     onConflict: "user_id,milestone_id",
   });
-  if (error) toast.error(error.message);
+  if (error) toast.error(publicError(error, "Something went wrong. Please try again."));
 }
 
 export function StudentStoreProvider({ children }: { children: React.ReactNode }) {
@@ -103,7 +104,7 @@ export function StudentStoreProvider({ children }: { children: React.ReactNode }
       .eq("user_id", user.id);
 
     if (error) {
-      toast.error(error.message);
+      toast.error(publicError(error, "Something went wrong. Please try again."));
       setReady(true);
       return;
     }

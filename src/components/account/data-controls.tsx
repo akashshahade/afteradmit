@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { createClient } from "@/lib/supabase/client";
 import { downloadFile } from "@/lib/download";
+import { publicError } from "@/lib/error-text";
 
 export function DataControls({ schoolLabel }: { schoolLabel?: string }) {
   const [busy, setBusy] = React.useState(false);
@@ -31,7 +32,7 @@ export function DataControls({ schoolLabel }: { schoolLabel?: string }) {
       downloadFile("afteradmit-data.json", JSON.stringify(data ?? {}, null, 2), "application/json");
       toast.success("Download started");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not export");
+      toast.error(publicError(err, "Could not export"));
     } finally {
       setBusy(false);
     }
@@ -46,7 +47,7 @@ export function DataControls({ schoolLabel }: { schoolLabel?: string }) {
       await supabase.auth.signOut();
       window.location.href = "/login";
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not delete the account");
+      toast.error(publicError(err, "Could not delete the account"));
       setBusy(false);
     }
   };

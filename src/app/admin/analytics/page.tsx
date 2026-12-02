@@ -10,6 +10,7 @@ import { ChartTooltip, KpiCard } from "@/components/charts/chart-bits";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { createClient } from "@/lib/supabase/client";
+import { publicError } from "@/lib/error-text";
 
 type Point = { label: string; views: number; visitors: number };
 type Report = {
@@ -109,7 +110,7 @@ export default function AnalyticsPage() {
       const { data, error } = await supabase.rpc("admin_analytics", { p_days: days });
       if (cancelled) return;
       if (error) {
-        toast.error(error.message);
+        toast.error(publicError(error, "Something went wrong. Please try again."));
         setReport(null);
       } else {
         setReport(data as Report);

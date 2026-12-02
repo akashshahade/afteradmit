@@ -29,6 +29,7 @@ import { shareInviteLink } from "@/lib/share";
 import type { Profile } from "@/lib/auth-profile";
 import type { AdmissionBatch } from "@/lib/university-batches";
 import { formatDate } from "@/lib/utils";
+import { publicError } from "@/lib/error-text";
 
 type RowStatus = "ready" | "invalid" | "duplicate";
 type Row = { name: string; email: string; program: string; intake: string; status: RowStatus };
@@ -216,7 +217,7 @@ export default function UniversityInvitesPage() {
     } catch (err) {
       setStep(opts?.onErrorStep ?? "review");
       setProgress(0);
-      toast.error(err instanceof Error ? err.message : "Could not create invites");
+      toast.error(publicError(err, "Could not create invites"));
       return null;
     }
   };

@@ -26,6 +26,7 @@ import { createClient } from "@/lib/supabase/client";
 import { displayName, hasPortalAccess, initials, type Profile } from "@/lib/auth-profile";
 import { PROFILE_EVENT, type ProfileSyncDetail } from "@/lib/profile-sync";
 import { loadAccessRequests, type AdminAccessRequest } from "@/lib/admin-live";
+import { publicError } from "@/lib/error-text";
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -49,7 +50,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         }
         setProfile(row);
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not load admin session");
+        toast.error(publicError(e, "Could not load admin session"));
         router.replace("/login");
       } finally {
         setReady(true);

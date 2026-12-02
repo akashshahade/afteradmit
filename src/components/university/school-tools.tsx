@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { milestones, stages } from "@/lib/data";
 import { createClient } from "@/lib/supabase/client";
+import { publicError } from "@/lib/error-text";
 
 type CatalogRow = { milestone_id: string; title: string | null; enabled: boolean };
 
@@ -44,7 +45,7 @@ export function SchoolTeam() {
               setEmail("");
               await load();
             })
-            .catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Could not send the invite"))
+            .catch((err: unknown) => toast.error(publicError(err, "Could not send the invite")))
             .finally(() => setBusy(false));
         }}
       >
@@ -96,7 +97,7 @@ export function RoadmapEditor() {
       }
       toast.success("Roadmap saved for your school");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not save the roadmap");
+      toast.error(publicError(err, "Could not save the roadmap"));
     } finally {
       setBusy(false);
     }

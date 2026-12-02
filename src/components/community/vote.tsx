@@ -6,6 +6,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 
 import { cn, compactNumber } from "@/lib/utils";
 import { voteOnComment, voteOnPost } from "@/lib/community-live";
+import { publicError } from "@/lib/error-text";
 
 export function useVote(initial: number) {
   const [vote, setVote] = React.useState<1 | -1 | 0>(0);
@@ -55,7 +56,7 @@ export function VotePill({
       .catch((e) => {
         setVote(prevVote);
         setScore(prevScore);
-        toast.error(e instanceof Error ? e.message : "Could not vote");
+        toast.error(publicError(e, "Could not vote"));
       })
       .finally(() => setBusy(false));
   };
@@ -104,7 +105,7 @@ export function VoteInline({ initial, commentId }: { initial: number; commentId?
   const cast = (next: 1 | -1, apply: () => void) => {
     apply();
     if (!commentId) return;
-    void voteOnComment(commentId, next).catch((err) => toast.error(err instanceof Error ? err.message : "Could not vote"));
+    void voteOnComment(commentId, next).catch((err) => toast.error(publicError(err, "Could not vote")));
   };
   return (
     <div className="inline-flex items-center">

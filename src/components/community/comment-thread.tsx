@@ -12,6 +12,7 @@ import { VoteInline } from "@/components/community/vote";
 import { ContentMenu } from "@/components/community/content-menu";
 import { RoleBadge, UserAvatar } from "@/components/community/post-card";
 import { type Comment, type Member } from "@/lib/community-data";
+import { publicError } from "@/lib/error-text";
 
 export function CommentComposer({
   onSubmit,
@@ -167,7 +168,7 @@ function CommentNode({
                           setEditing(false);
                           toast("Comment updated");
                         } catch (err) {
-                          toast.error(err instanceof Error ? err.message : "Could not update the comment");
+                          toast.error(publicError(err, "Could not update the comment"));
                         }
                       })();
                     }}
@@ -208,7 +209,7 @@ function CommentNode({
                             setDeleted(true);
                             toast("Comment deleted");
                           } catch (err) {
-                            toast.error(err instanceof Error ? err.message : "Could not delete the comment");
+                            toast.error(publicError(err, "Could not delete the comment"));
                           }
                         })();
                       },
@@ -219,7 +220,7 @@ function CommentNode({
                             setRemoved(true);
                             toast("Comment removed");
                           } catch (err) {
-                            toast.error(err instanceof Error ? err.message : "Could not remove the comment");
+                            toast.error(publicError(err, "Could not remove the comment"));
                           }
                         })();
                       },
@@ -246,7 +247,7 @@ function CommentNode({
                           if (created) setReplies((current) => [created, ...current]);
                           setReplying(false);
                         } catch (err) {
-                          toast.error(err instanceof Error ? err.message : "Could not reply");
+                          toast.error(publicError(err, "Could not reply"));
                         }
                       })();
                     }}

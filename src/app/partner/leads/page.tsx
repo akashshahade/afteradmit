@@ -12,6 +12,7 @@ import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { listPartnerLeads } from "@/lib/partner-live";
 import { loadProviders } from "@/lib/marketplace-live";
 import { downloadFile, toCsv } from "@/lib/download";
+import { publicError } from "@/lib/error-text";
 
 type PartnerLeadRow = {
   id: string;
@@ -56,7 +57,7 @@ export default function PartnerLeads() {
         const data = await listPartnerLeads();
         setRows((data as Record<string, unknown>[]).map((row) => mapPartnerLead(row, listingNames)));
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not load leads");
+        toast.error(publicError(e, "Could not load leads"));
       }
     })();
   }, []);

@@ -15,6 +15,7 @@ import { type Ticket, type TicketPriority, type TicketStatus } from "@/component
 import { statusStyles } from "@/components/support/my-requests";
 import { loadSupportTickets, updateSupportTicket } from "@/lib/admin-live";
 import { createClient } from "@/lib/supabase/client";
+import { publicError } from "@/lib/error-text";
 
 function titleCase(s: string) {
   return s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : s;
@@ -101,14 +102,14 @@ function Detail({
   const setStatus = (status: TicketStatus) => {
     const rpcStatus = status.toLowerCase();
     void updateSupportTicket(t.id, rpcStatus).catch((e) => {
-      toast.error(e instanceof Error ? e.message : "Could not update status");
+      toast.error(publicError(e, "Could not update status"));
     });
     patchTicket({ status });
   };
 
   const setPriority = (priority: TicketPriority) => {
     void updateSupportTicket(t.id, undefined, priority.toLowerCase()).catch((e) => {
-      toast.error(e instanceof Error ? e.message : "Could not update priority");
+      toast.error(publicError(e, "Could not update priority"));
     });
     patchTicket({ priority });
   };
@@ -120,7 +121,7 @@ function Detail({
       .rpc("add_support_message", { p_ticket_id: t.id, p_body: text, p_resolve: resolve })
       .then(({ error }) => {
         if (error) {
-          toast.error(error.message);
+          toast.error(publicError(error, "Something went wrong. Please try again."));
           return;
         }
         patchTicket({
@@ -236,7 +237,7 @@ export default function SupportInboxPage() {
   React.useEffect(() => {
     void loadSupportTickets()
       .then((rows) => setTickets(rows.map((row) => ticketFromRow(row as Record<string, unknown>))))
-      .catch((e) => toast.error(e instanceof Error ? e.message : "Could not load tickets"));
+      .catch((e) => toast.error(publicError(e, "Could not load tickets")));
   }, []);
 
   const onTicketChange = (id: string, patch: Partial<Ticket>) => {

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createClient } from "@/lib/supabase/client";
+import { publicError } from "@/lib/error-text";
 
 type Factor = { id: string; status: string; factor_type: string };
 
@@ -36,7 +37,7 @@ export function TwoFactorCard() {
       if (error) throw error;
       setEnroll({ id: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not start two-factor setup");
+      toast.error(publicError(err, "Could not start two-factor setup"));
     } finally {
       setBusy(false);
     }
@@ -60,7 +61,7 @@ export function TwoFactorCard() {
       toast.success("Two-factor sign-in is on");
       await load();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "That code did not match");
+      toast.error(publicError(err, "That code did not match"));
     } finally {
       setBusy(false);
     }
@@ -76,7 +77,7 @@ export function TwoFactorCard() {
       toast.success("Two-factor sign-in is off");
       await load();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not turn off two-factor");
+      toast.error(publicError(err, "Could not turn off two-factor"));
     } finally {
       setBusy(false);
     }

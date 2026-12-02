@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { loadAccessRequests, type AdminAccessRequest } from "@/lib/admin-live";
+import { publicError } from "@/lib/error-text";
 
 const FREE_DOMAINS = new Set([
   "gmail.com",
@@ -77,7 +78,7 @@ export default function AdminApprovalsPage() {
       );
       await refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not update request");
+      toast.error(publicError(err, "Could not update request"));
     } finally {
       setBusyId(null);
     }

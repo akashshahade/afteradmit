@@ -16,6 +16,7 @@ import { DismissButton, useWelcomeBanner, WelcomeBanner } from "@/components/she
 import { ChartTooltip, KpiCard } from "@/components/charts/chart-bits";
 import { SegmentedDonut } from "@/components/charts/segmented-donut";
 import { loadPartnerOverview, type PartnerOverview } from "@/lib/partner-live";
+import { publicError } from "@/lib/error-text";
 
 const ringColors = ["#6366F1", "#14B8A6", "#F59E0B", "#EC4899"];
 
@@ -31,7 +32,7 @@ export default function PartnerOverviewPage() {
         const data = await loadPartnerOverview();
         setOverview(data);
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not load overview");
+        toast.error(publicError(e, "Could not load overview"));
       } finally {
         setLoading(false);
       }

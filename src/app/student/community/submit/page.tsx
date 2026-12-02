@@ -16,6 +16,7 @@ import { loadSpaces } from "@/lib/community-live";
 import type { Community } from "@/lib/community-data";
 import { uploadCommunityImage } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/client";
+import { publicError } from "@/lib/error-text";
 
 const flairs = ["Question", "Looking", "Offering", "Guide", "Interview experience", "Meetup"];
 
@@ -269,7 +270,7 @@ function SubmitInner() {
                 const { error } = await createClient().rpc("save_post_draft", {
                   payload: { title, body, community, flair, milestone },
                 });
-                if (error) toast.error(error.message);
+                if (error) toast.error(publicError(error, "Something went wrong. Please try again."));
                 else toast.success("Draft saved");
               })();
             }}
@@ -309,7 +310,7 @@ function SubmitInner() {
                   toast.success("Post published", { description: `Posted to a/${community}` });
                   router.push(`/student/community`);
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Could not publish");
+                  toast.error(publicError(e, "Could not publish"));
                 } finally {
                   setPublishing(false);
                 }

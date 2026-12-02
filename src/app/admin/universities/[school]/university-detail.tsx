@@ -20,6 +20,7 @@ import {
   upsertSchool,
   type AdminSchoolDetail,
 } from "@/lib/admin-live";
+import { publicError } from "@/lib/error-text";
 
 function SchoolPage() {
   const params = useParams<{ school: string }>();
@@ -107,7 +108,7 @@ function SchoolPage() {
                 toast.success(archived ? "University restored" : "University archived");
                 load();
               })
-              .catch((err) => toast.error(err instanceof Error ? err.message : "Could not update the school"));
+              .catch((err) => toast.error(publicError(err, "Could not update the school")));
           }}
         >
           {archived ? "Restore" : "Archive"}
@@ -144,7 +145,7 @@ function SchoolPage() {
                 toast.success("University updated");
                 load();
               })
-              .catch((err) => toast.error(err instanceof Error ? err.message : "Could not update university"))
+              .catch((err) => toast.error(publicError(err, "Could not update university")))
               .finally(() => setSaving(false));
           }}
         >
@@ -219,7 +220,7 @@ function SchoolPage() {
                 setHealth("");
                 load();
               })
-              .catch((err) => toast.error(err instanceof Error ? err.message : "Could not save the intake"))
+              .catch((err) => toast.error(publicError(err, "Could not save the intake")))
               .finally(() => setSaving(false));
           }}
         >
@@ -299,7 +300,7 @@ function SchoolPage() {
                   setAdminEmail("");
                   load();
                 })
-                .catch((err) => toast.error(err instanceof Error ? err.message : "Could not send the invite"))
+                .catch((err) => toast.error(publicError(err, "Could not send the invite")))
                 .finally(() => setInviting(false));
             }}
           >

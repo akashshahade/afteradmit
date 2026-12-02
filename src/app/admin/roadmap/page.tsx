@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { milestones, stages, type Milestone } from "@/lib/data";
+import { publicError } from "@/lib/error-text";
 
 const anchors = ["Deposit deadline", "Housing deadline", "Insurance waiver deadline", "Health form deadline", "Orientation", "Program start"];
 
@@ -192,7 +193,7 @@ function EditSheet({ m, onOpenChange }: { m: Milestone | null; onOpenChange: (o:
                       payload: { scope: "platform", milestone_id: m.id, title, description, why, enabled },
                     });
                     if (error) {
-                      toast.error(error.message);
+                      toast.error(publicError(error, "Something went wrong. Please try again."));
                       return;
                     }
                     onOpenChange(false);
@@ -230,7 +231,7 @@ export default function TemplatePage() {
               onClick={() => {
                 void import("@/lib/supabase/client").then(async ({ createClient }) => {
                   const { data, error } = await createClient().rpc("push_catalog_to_schools");
-                  if (error) toast.error(error.message);
+                  if (error) toast.error(publicError(error, "Something went wrong. Please try again."));
                   else toast.success("Master template is now the school copy", { description: `${Number(data ?? 0)} school edits cleared. Student progress is unchanged.` });
                 });
               }}

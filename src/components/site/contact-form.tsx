@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { publicError } from "@/lib/error-text";
 
 const topics = [
   { id: "university", label: "University", icon: Landmark, org: "University", orgPlaceholder: "e.g. UCLA Anderson", message: "Tell us about your incoming class and timeline." },
@@ -80,7 +81,7 @@ function ContactFormInner() {
             setSentTo({ name: name.split(" ")[0] || "there", email, reference: payload.reference || "—" });
             toast.success("Message sent", { description: payload.reference ? `Enquiry ${payload.reference}. Our team will connect with you shortly.` : "Our team will connect with you shortly." });
           } catch (err) {
-            toast.error(err instanceof Error ? err.message : "Could not send your message");
+            toast.error(publicError(err, "Could not send your message"));
           } finally {
             setSending(false);
           }

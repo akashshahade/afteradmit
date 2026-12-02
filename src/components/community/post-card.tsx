@@ -16,6 +16,7 @@ import { ShareMenu } from "@/components/community/share-menu";
 import { communities, members, type Community, type Member, type Post } from "@/lib/community-data";
 import { canModerate, deleteOwnPost, loadViewer, moderatePost, voteOnPoll, type CommunityViewer } from "@/lib/community-live";
 import { milestones } from "@/lib/data";
+import { publicError } from "@/lib/error-text";
 
 export const ME = "priya";
 export const MOD_OF = ["Roommates"];
@@ -110,7 +111,7 @@ export function Poll({ poll, postId }: { poll: NonNullable<Post["poll"]>; postId
               if (!postId) return;
               void voteOnPoll(postId, i).catch((err) => {
                 setChoice(null);
-                toast.error(err instanceof Error ? err.message : "Could not record that vote");
+                toast.error(publicError(err, "Could not record that vote"));
               });
             }}
             className={cn(
@@ -199,7 +200,7 @@ export function PostCard({
         () => toast(next ? "Post pinned to space" : "Post unpinned"),
         (err) => {
           setState((s) => ({ ...s, pinned: !next }));
-          toast.error(err instanceof Error ? err.message : "Could not pin the post");
+          toast.error(publicError(err, "Could not pin the post"));
         },
       );
     },
@@ -210,7 +211,7 @@ export function PostCard({
         () => toast(next ? "Replies locked" : "Replies unlocked"),
         (err) => {
           setState((s) => ({ ...s, locked: !next }));
-          toast.error(err instanceof Error ? err.message : "Could not lock replies");
+          toast.error(publicError(err, "Could not lock replies"));
         },
       );
     },
@@ -220,7 +221,7 @@ export function PostCard({
           setState((s) => ({ ...s, removed: true }));
           toast("Post removed by moderator");
         },
-        (err) => toast.error(err instanceof Error ? err.message : "Could not remove the post"),
+        (err) => toast.error(publicError(err, "Could not remove the post")),
       );
     },
     onDelete: () => {
@@ -229,7 +230,7 @@ export function PostCard({
           setState((s) => ({ ...s, deleted: true }));
           toast("Post deleted");
         },
-        (err) => toast.error(err instanceof Error ? err.message : "Could not delete the post"),
+        (err) => toast.error(publicError(err, "Could not delete the post")),
       );
     },
     onEdit: () => router.push(`/student/community/${post.id}?edit=1`),

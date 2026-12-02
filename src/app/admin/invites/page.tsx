@@ -14,6 +14,7 @@ import { KpiCard } from "@/components/charts/chart-bits";
 import { createClient } from "@/lib/supabase/client";
 import { inviteLinkPath, splitName } from "@/lib/invites";
 import { loadAdminSchools, loadAdminInvites, type AdminInvite, type AdminSchool } from "@/lib/admin-live";
+import { publicError } from "@/lib/error-text";
 
 type RowStatus = "ready" | "invalid" | "duplicate" | "existing";
 type Row = { name: string; email: string; program: string; intake: string; status: RowStatus };
@@ -165,7 +166,7 @@ export default function InvitesPage() {
         setTracking(track);
         setExistingEmails(new Set(invites.map((i) => i.email.toLowerCase())));
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not load invites data");
+        toast.error(publicError(e, "Could not load invites data"));
       }
     })();
   }, []);
@@ -249,7 +250,7 @@ export default function InvitesPage() {
     } catch (err) {
       setStep("review");
       setProgress(0);
-      toast.error(err instanceof Error ? err.message : "Could not create invites");
+      toast.error(publicError(err, "Could not create invites"));
     }
   };
 

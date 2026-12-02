@@ -14,6 +14,7 @@ import { KpiCard } from "@/components/charts/chart-bits";
 import { SpaceManager } from "@/components/admin/space-manager";
 import { loadAdminModeration, type AdminModeration, type AdminSpace } from "@/lib/admin-live";
 import { moderatePost } from "@/lib/community-live";
+import { publicError } from "@/lib/error-text";
 
 function timeAgo(iso: string) {
   const h = Math.round((Date.now() - new Date(iso).getTime()) / 3_600_000);
@@ -32,7 +33,7 @@ export default function ModerationPage() {
   const reload = React.useCallback(() => {
     void loadAdminModeration()
       .then(setMod)
-      .catch((e) => toast.error(e instanceof Error ? e.message : "Could not load moderation"));
+      .catch((e) => toast.error(publicError(e, "Could not load moderation")));
   }, []);
 
   React.useEffect(() => {
@@ -50,7 +51,7 @@ export default function ModerationPage() {
         toast(msg);
         reload();
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Could not update the post");
+        toast.error(publicError(err, "Could not update the post"));
       }
     })();
   };

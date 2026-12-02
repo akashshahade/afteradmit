@@ -11,6 +11,7 @@ import { CommunityIcon } from "@/components/community/post-card";
 import { type Community, type Post } from "@/lib/community-data";
 import { loadSpaces } from "@/lib/community-live";
 import { createClient } from "@/lib/supabase/client";
+import { publicError } from "@/lib/error-text";
 
 export type Sort = "best" | "hot" | "new" | "top";
 
@@ -120,7 +121,7 @@ export function JoinButton({ community, size = "sm" }: { community: Community; s
             toast(next ? `Joined ${community.name}` : `Left ${community.name}`);
           } catch (err) {
             setJoined(!next);
-            toast.error(err instanceof Error ? err.message : "Could not update membership");
+            toast.error(publicError(err, "Could not update membership"));
           }
         })();
       }}

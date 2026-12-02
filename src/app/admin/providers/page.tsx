@@ -18,6 +18,7 @@ import { FormSheet, type FormSheetConfig, type FormField } from "@/components/sh
 import { milestones, type Provider } from "@/lib/data";
 import { loadProvidersAdmin, setProviderActive } from "@/lib/admin-live";
 import { createClient } from "@/lib/supabase/client";
+import { publicError } from "@/lib/error-text";
 
 function mapProviderRow(row: Record<string, unknown>): Provider {
   const name = String(row.name ?? "");
@@ -62,7 +63,7 @@ export default function ProvidersPage() {
   const reload = React.useCallback(() => {
     void loadProvidersAdmin()
       .then((rows) => setProviders(rows.map((row) => mapProviderRow(row as Record<string, unknown>))))
-      .catch((e) => toast.error(e instanceof Error ? e.message : "Could not load providers"));
+      .catch((e) => toast.error(publicError(e, "Could not load providers")));
     void createClient()
       .rpc("list_listings_in_review")
       .then(({ data }) => setReviewRows((data ?? []) as typeof reviewRows));
@@ -121,7 +122,7 @@ export default function ProvidersPage() {
             size="sm"
             onClick={() => {
               void createClient().rpc("set_listing_review", { p_id: row.id, p_status: "rejected" }).then(({ error }) => {
-                if (error) toast.error(error.message);
+                if (error) toast.error(publicError(error, "Something went wrong. Please try again."));
                 else {
                   toast("Listing rejected");
                   reload();
@@ -135,7 +136,7 @@ export default function ProvidersPage() {
             size="sm"
             onClick={() => {
               void createClient().rpc("set_listing_review", { p_id: row.id, p_status: "live" }).then(({ error }) => {
-                if (error) toast.error(error.message);
+                if (error) toast.error(publicError(error, "Something went wrong. Please try again."));
                 else {
                   toast.success("Listing approved");
                   reload();
@@ -229,7 +230,7 @@ export default function ProvidersPage() {
                             setProviders((xs) => xs.map((x) => (x.id === p.id ? { ...x, active: v } : x)));
                             toast.success(v ? `${p.name} activated` : `${p.name} deactivated`);
                           } catch (e) {
-                            toast.error(e instanceof Error ? e.message : "Could not update provider");
+                            toast.error(publicError(e, "Could not update provider"));
                           }
                         })();
                       }}
@@ -261,7 +262,7 @@ export default function ProvidersPage() {
                                 setProviders((xs) => xs.map((x) => (x.id === p.id ? { ...x, active: false } : x)));
                                 toast.success(`${p.name} deactivated`);
                               })
-                              .catch((err) => toast.error(err instanceof Error ? err.message : "Could not deactivate"));
+                              .catch((err) => toast.error(publicError(err, "Could not deactivate")));
                           }}
                         >
                           Deactivate

@@ -13,6 +13,7 @@ import { KpiCard } from "@/components/charts/chart-bits";
 import { ActivityRings } from "@/components/charts/activity-rings";
 import { loadAdminFeedback, type AdminFeedback } from "@/lib/admin-live";
 import { downloadFile, toCsv } from "@/lib/download";
+import { publicError } from "@/lib/error-text";
 
 type FeedbackItem = {
   id: string;
@@ -42,7 +43,7 @@ export default function FeedbackPage() {
   React.useEffect(() => {
     void loadAdminFeedback()
       .then((rows) => setItems(rows.map(mapFeedback)))
-      .catch((e) => toast.error(e instanceof Error ? e.message : "Could not load feedback"));
+      .catch((e) => toast.error(publicError(e, "Could not load feedback")));
   }, []);
 
   const list = items.filter(

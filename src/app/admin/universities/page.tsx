@@ -19,6 +19,7 @@ import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { FormSheet, type FormSheetConfig } from "@/components/shell/form-sheet";
 import { type University } from "@/lib/ops-data";
 import { loadAdminSchools, setSchoolArchived, upsertSchool, createSchoolBatch, type AdminSchool } from "@/lib/admin-live";
+import { publicError } from "@/lib/error-text";
 
 function schoolColor(name: string) {
   let h = 0;
@@ -267,7 +268,7 @@ function NewUniversitySheet({
                           : "School record saved.",
                     });
                   } catch (e) {
-                    toast.error(e instanceof Error ? e.message : "Could not create university");
+                    toast.error(publicError(e, "Could not create university"));
                   } finally {
                     setSaving(false);
                   }
@@ -409,7 +410,7 @@ function UniversitiesInner() {
                           onSelect={() => {
                             void import("@/lib/supabase/client").then(async ({ createClient }) => {
                               const { error } = await createClient().rpc("push_catalog_to_schools");
-                              if (error) toast.error(error.message);
+                              if (error) toast.error(publicError(error, "Something went wrong. Please try again."));
                               else toast.success("Roadmap text updated for every school");
                             });
                           }}
@@ -426,7 +427,7 @@ function UniversitiesInner() {
                                 });
                                 reloadSchools();
                               })
-                              .catch((err) => toast.error(err instanceof Error ? err.message : "Could not archive"));
+                              .catch((err) => toast.error(publicError(err, "Could not archive")));
                           }}
                         >
                           Archive
@@ -462,7 +463,7 @@ function UniversitiesInner() {
                         toast.success(`${u.short} restored`);
                         reloadSchools();
                       })
-                      .catch((err) => toast.error(err instanceof Error ? err.message : "Could not restore"));
+                      .catch((err) => toast.error(publicError(err, "Could not restore")));
                   }}
                 >
                   Restore

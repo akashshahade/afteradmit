@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DateField } from "@/components/ui/date-field";
 import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { createClient } from "@/lib/supabase/client";
-import { batchSaveError, errorText } from "@/lib/error-text";
+import { batchSaveError, errorText, publicError } from "@/lib/error-text";
 import {
   BATCH_STATUS_LABEL,
   type AdmissionBatch,
@@ -145,7 +145,7 @@ export default function UniversityBatchesPage() {
       toast.success("Program added");
       await load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not add program");
+      toast.error(publicError(e, "Could not add program"));
     }
   };
 
@@ -157,7 +157,7 @@ export default function UniversityBatchesPage() {
       toast.success("Program removed");
       await load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not remove program");
+      toast.error(publicError(e, "Could not remove program"));
     }
   };
 
@@ -169,7 +169,7 @@ export default function UniversityBatchesPage() {
       toast.success("Active batch updated");
       await load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not set active batch");
+      toast.error(publicError(e, "Could not set active batch"));
     }
   };
 

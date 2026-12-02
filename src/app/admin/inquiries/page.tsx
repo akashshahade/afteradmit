@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { loadDemoInquiries, setDemoInquiryStatus, type DemoInquiry } from "@/lib/admin-live";
+import { publicError } from "@/lib/error-text";
 
 const topics: Record<DemoInquiry["topic"], string> = {
   university: "University demo",
@@ -47,7 +48,7 @@ export default function InquiriesPage() {
       setRows((current) => current.map((item) => (item.id === row.id ? { ...item, status } : item)));
       toast.success(status === "replied" ? "Marked replied" : status === "archived" ? "Archived" : "Moved back to new");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not update the request");
+      toast.error(publicError(err, "Could not update the request"));
     }
   };
 

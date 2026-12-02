@@ -33,6 +33,7 @@ import {
   type Classmate,
   type LiveConversation,
 } from "@/lib/messages-live";
+import { publicError } from "@/lib/error-text";
 
 export default function MessagesPage() {
   const { profile } = useStudent();
@@ -92,7 +93,7 @@ export default function MessagesPage() {
         ),
       );
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not send");
+      toast.error(publicError(e, "Could not send"));
       setDraft(body);
     }
   };
@@ -114,7 +115,7 @@ export default function MessagesPage() {
       setActiveId(id);
       setMobileChat(true);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not start chat");
+      toast.error(publicError(e, "Could not start chat"));
     }
   };
 
@@ -217,7 +218,7 @@ export default function MessagesPage() {
                           p_subject: `Report a conversation with ${other.name}`,
                           p_body: `Please review my messages with ${other.name}.`,
                         });
-                        if (error) toast.error(error.message);
+                        if (error) toast.error(publicError(error, "Something went wrong. Please try again."));
                         else toast.success("Report sent", { description: "It is in Support requests." });
                       })();
                     }}

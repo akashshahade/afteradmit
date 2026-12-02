@@ -15,6 +15,7 @@ import { ChartTooltip } from "@/components/charts/chart-bits";
 import { type Provider } from "@/lib/data";
 import { loadDemoInquiries, loadProvidersAdmin, loadRecentClicks, loadAdminLeadsAnalytics, type DemoInquiry } from "@/lib/admin-live";
 import { downloadFile, toCsv } from "@/lib/download";
+import { publicError } from "@/lib/error-text";
 
 type ClickRow = {
   id: string;
@@ -120,7 +121,7 @@ export default function LeadsPage() {
         setLeadsTrend(analytics?.trend ?? []);
         setEnquiries(await loadDemoInquiries());
       })
-      .catch((e) => toast.error(e instanceof Error ? e.message : "Could not load leads"));
+      .catch((e) => toast.error(publicError(e, "Could not load leads")));
   }, []);
 
   const names = React.useMemo(() => Object.fromEntries(providers.map((item) => [item.id, item.name])), [providers]);

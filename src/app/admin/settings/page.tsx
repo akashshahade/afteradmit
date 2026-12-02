@@ -16,6 +16,7 @@ import { LogoLoader } from "@/components/brand/logo";
 import { createClient } from "@/lib/supabase/client";
 import { displayName, initials, type Profile } from "@/lib/auth-profile";
 import { AccountCard } from "@/components/account/account-card";
+import { publicError } from "@/lib/error-text";
 
 export default function AdminSettings() {
   const [loading, setLoading] = React.useState(true);
@@ -52,7 +53,7 @@ export default function AdminSettings() {
           });
         }
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not load profile");
+        toast.error(publicError(e, "Could not load profile"));
       } finally {
         setLoading(false);
       }
@@ -150,7 +151,7 @@ export default function AdminSettings() {
                       schools_can_author_milestones: defaults.schools_can_author_milestones,
                     },
                   });
-                  if (error) toast.error(error.message);
+                  if (error) toast.error(publicError(error, "Something went wrong. Please try again."));
                   else toast.success("Platform defaults saved");
                 })();
               }}

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { createClient } from "@/lib/supabase/client";
+import { publicError } from "@/lib/error-text";
 
 export function SignOutEverywhere({ loginHref = "/login" }: { loginHref?: string }) {
   const [checked, setChecked] = React.useState(false);
@@ -22,7 +23,7 @@ export function SignOutEverywhere({ loginHref = "/login" }: { loginHref?: string
       sessionStorage.removeItem("aa-session");
       window.location.assign(loginHref);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not sign out");
+      toast.error(publicError(err, "Could not sign out"));
       setBusy(false);
     }
   };

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { Switch } from "@/components/ui/switch";
 import { createClient } from "@/lib/supabase/client";
+import { publicError } from "@/lib/error-text";
 
 export function NotificationPrefs({
   items,
@@ -50,7 +51,7 @@ export function NotificationPrefs({
       if (error) throw error;
     } catch (err) {
       setPrefs(prefs);
-      toast.error(err instanceof Error ? err.message : "Could not save");
+      toast.error(publicError(err, "Could not save"));
     }
   };
 

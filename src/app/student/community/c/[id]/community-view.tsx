@@ -19,6 +19,7 @@ import { CreatePostBar, JoinButton, SortBar, sortPosts, type Sort } from "@/comp
 import type { Community, Member, Post } from "@/lib/community-data";
 import { canModerate, loadCommunityFeed, loadSpaceModerators, loadSpaces, loadViewer, setSpacePhoto, type CommunityViewer } from "@/lib/community-live";
 import { uploadCommunityImage } from "@/lib/storage";
+import { publicError } from "@/lib/error-text";
 
 function SpaceAvatar({ community }: { community: Community }) {
   return (
@@ -85,7 +86,7 @@ export function CommunityView({ id }: { id: string }) {
       );
       toast.success(kind === "cover" ? "Cover updated" : "Space photo updated");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not update the photo");
+      toast.error(publicError(err, "Could not update the photo"));
     } finally {
       setUploading(null);
     }
@@ -254,7 +255,7 @@ export function CommunityView({ id }: { id: string }) {
                   setModOpen(false);
                   toast.success("Message sent", { description: "You can follow it under Support requests." });
                 } catch (err) {
-                  toast.error(err instanceof Error ? err.message : "Could not send");
+                  toast.error(publicError(err, "Could not send"));
                 } finally {
                   setSendingMod(false);
                 }
