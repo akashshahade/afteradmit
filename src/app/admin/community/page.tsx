@@ -9,11 +9,11 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Switch } from "@/components/ui/switch";
 import { PageContainer, PageHeader } from "@/components/shell/app-shell";
-import { FormSheet, type FormSheetConfig } from "@/components/shell/form-sheet";
 import { KpiCard } from "@/components/charts/chart-bits";
-import { loadAdminModeration, type AdminModeration } from "@/lib/admin-live";
+import { SpaceManager } from "@/components/admin/space-manager";
+import { loadAdminModeration, type AdminModeration, type AdminSpace } from "@/lib/admin-live";
+import { moderatePost } from "@/lib/community-live";
 
 function timeAgo(iso: string) {
   const h = Math.round((Date.now() - new Date(iso).getTime()) / 3_600_000);
@@ -26,27 +26,49 @@ export default function ModerationPage() {
   const [mod, setMod] = React.useState<AdminModeration | null>(null);
   const [dismissed, setDismissed] = React.useState<string[]>([]);
   const [tab, setTab] = React.useState("queue");
-  const [settings, setSettings] = React.useState<FormSheetConfig | null>(null);
+  const [editing, setEditing] = React.useState<AdminSpace | null>(null);
+  const [creating, setCreating] = React.useState(false);
 
-  React.useEffect(() => {
+  const reload = React.useCallback(() => {
     void loadAdminModeration()
       .then(setMod)
       .catch((e) => toast.error(e instanceof Error ? e.message : "Could not load moderation"));
   }, []);
 
-  const queue = (mod?.recent_posts ?? []).filter((p) => !dismissed.includes(p.id));
+  React.useEffect(() => {
+    reload();
+  }, [reload]);
+
+  const queue = (mod?.recent_posts ?? []).filter((p) => !dismissed.includes(p.id) && !p.removed);
   const spaces = mod?.spaces ?? [];
 
-  const act = (id: string, msg: string) => {
-    setDismissed((q) => [...q, id]);
-    toast(msg);
+  const act = (id: string, msg: string, patch?: { removed?: boolean; pinned?: boolean; locked?: boolean }) => {
+    void (async () => {
+      try {
+        if (patch) await moderatePost(id, patch);
+        if (!patch || patch.removed) setDismissed((q) => [...q, id]);
+        toast(msg);
+        reload();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not update the post");
+      }
+    })();
   };
 
   const postTotal = mod?.recent_posts?.length ?? 0;
 
   return (
     <PageContainer>
-      <PageHeader eyebrow="Insights" title="Community moderation" description="Reports, removals, and community settings across every school." />
+      <PageHeader
+        eyebrow="Insights"
+        title="Community moderation"
+        description="Create spaces, assign moderators, and review posts across every school."
+        actions={
+          <Button variant="ink" size="sm" onClick={() => setCreating(true)}>
+            New space
+          </Button>
+        }
+      />
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard label="Recent posts" value={String(queue.length)} hint="in review queue" icon={Flag} />
@@ -93,10 +115,10 @@ export default function ModerationPage() {
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <Button variant="outline" size="sm" onClick={() => act(r.id, "Approved — kept visible")}>
+                <Button variant="outline" size="sm" onClick={() => act(r.id, "Kept visible")}>
                   <Check className="size-4" /> Approve
                 </Button>
-                <Button variant="outline" size="sm" className="text-destructive hover:bg-destructive-soft" onClick={() => act(r.id, "Content removed")}>
+                <Button variant="outline" size="sm" className="text-destructive hover:bg-destructive-soft" onClick={() => act(r.id, "Content removed", { removed: true })}>
                   <ShieldX className="size-4" /> Remove
                 </Button>
                 <DropdownMenu>
@@ -106,18 +128,18 @@ export default function ModerationPage() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuItem onSelect={() => toast("Opening post preview")}>
+                    <DropdownMenuItem onSelect={() => window.open(`/student/community/${r.id}`, "_blank")}>
                       <Eye /> View in context
                     </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => toast("Comments locked")}>
-                      <Lock /> Lock comments
+                    <DropdownMenuItem onSelect={() => act(r.id, r.locked ? "Comments unlocked" : "Comments locked", { locked: !r.locked })}>
+                      <Lock /> {r.locked ? "Unlock comments" : "Lock comments"}
                     </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => toast("Post pinned")}>
-                      <Pin /> Pin
+                    <DropdownMenuItem onSelect={() => act(r.id, r.pinned ? "Post unpinned" : "Post pinned", { pinned: !r.pinned })}>
+                      <Pin /> {r.pinned ? "Unpin" : "Pin"}
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem variant="destructive" onSelect={() => act(r.id, "Author restricted")}>
-                      <Ban /> Restrict user
+                    <DropdownMenuItem variant="destructive" onSelect={() => act(r.id, "Content removed", { removed: true })}>
+                      <Ban /> Remove post
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -153,35 +175,19 @@ export default function ModerationPage() {
                   <TableCell>
                     <div>
                       <div className="font-medium">{c.name}</div>
-                      <div className="text-[12px] text-muted-foreground">{c.title ?? "—"}</div>
+                      <div className="text-[12px] text-muted-foreground">
+                        {c.title ?? "—"}
+                        {c.moderators?.length ? ` · ${c.moderators.length} moderator${c.moderators.length === 1 ? "" : "s"}` : ""}
+                      </div>
                     </div>
                   </TableCell>
                   <TableCell className="tabular">{c.members}</TableCell>
                   <TableCell className="tabular">{c.posts}</TableCell>
-                  <TableCell>
-                    <Switch defaultChecked={false} />
-                  </TableCell>
-                  <TableCell>
-                    <Switch defaultChecked={false} />
-                  </TableCell>
+                  <TableCell className="text-[12.5px] text-muted-foreground">{c.partners_can_post ? "Yes" : "No"}</TableCell>
+                  <TableCell className="text-[12.5px] text-muted-foreground">{c.restricted ? "Yes" : "No"}</TableCell>
                   <TableCell className="text-right">
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      onClick={() =>
-                        setSettings({
-                          title: `${c.name} settings`,
-                          description: "Space configuration.",
-                          success: "Space settings saved",
-                          successDescription: c.name,
-                          fields: [
-                            { name: "name", label: "Space name", defaultValue: c.name, required: true },
-                            { name: "description", label: "Description", type: "textarea", defaultValue: c.title ?? "" },
-                          ],
-                        })
-                      }
-                    >
-                      Settings
+                    <Button variant="ghost" size="xs" onClick={() => setEditing(c)}>
+                      Manage
                     </Button>
                   </TableCell>
                 </TableRow>
@@ -208,7 +214,15 @@ export default function ModerationPage() {
           </ul>
         </div>
       )}
-      <FormSheet config={settings} onClose={() => setSettings(null)} />
+      <SpaceManager
+        space={creating ? null : editing}
+        open={creating || !!editing}
+        onClose={() => {
+          setCreating(false);
+          setEditing(null);
+        }}
+        onSaved={reload}
+      />
     </PageContainer>
   );
 }

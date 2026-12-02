@@ -1,23 +1,27 @@
 "use client";
 
 import * as React from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, ArrowRight, CheckCircle2, Clock, Eye, EyeOff, ShieldAlert } from "lucide-react";
 
-import { Logo } from "@/components/brand/logo";
-import { ForgotPasswordButton, friendlyAuthError } from "@/components/auth/forgot-password-button";
+import { SignInAccess, friendlyAuthError } from "@/components/auth/forgot-password-button";
 import { AuthPortalLinks, rememberThisDevice } from "@/components/auth/auth-portal-links";
+import { AuthSignInExtra, AuthSignInIntro, AuthSplit } from "@/components/auth/auth-split";
+import { LogoLoader } from "@/components/brand/logo";
+import { AppSelect } from "@/components/ui/app-select";
+import { COUNTRY_OPTIONS } from "@/lib/countries";
+import { AuthEmailField, emailProblem } from "@/components/auth/auth-email-field";
 import { PasswordChecklist } from "@/components/auth/password-checklist";
+import { RequestNumber, requestReference } from "@/components/auth/request-number";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createClient } from "@/lib/supabase/client";
 import { isPasswordStrong } from "@/lib/password";
-import type { Profile } from "@/lib/auth-profile";
+import { hasPortalAccess, type Profile } from "@/lib/auth-profile";
 
 const FREE_EMAIL_DOMAINS = new Set([
   "gmail.com",
@@ -32,34 +36,8 @@ const FREE_EMAIL_DOMAINS = new Set([
 
 const COHORT_SIZES = ["Under 100", "100 – 500", "500 – 2,000", "2,000+"];
 
-function PreviewPanel() {
-  return (
-    <div className="relative hidden overflow-hidden bg-ink lg:flex lg:flex-col">
-      <Image src="/login1.avif" alt="University campus" fill loading="eager" sizes="55vw" className="object-cover" />
-      <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/10" />
-
-      <div className="relative mt-auto px-14 pb-14 xl:px-20">
-        <div className="max-w-[480px]">
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/25 px-3 py-1 text-[12px] font-medium text-white/80 backdrop-blur">
-            <span className="size-1.5 rounded-full bg-primary" />
-            University workspace
-          </div>
-          <h2 className="mt-5 text-[38px] font-semibold leading-[1.08] tracking-[-0.035em] text-white">
-            Invite your class,
-            <br />
-            <span className="text-white/55">track every admit.</span>
-          </h2>
-          <p className="mt-4 text-[15px] leading-relaxed text-white/70">
-            Verified admissions and international office teams invite admitted students, automate pre-arrival roadmaps, and monitor enrollment readiness.
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 type StatusView =
-  | { kind: "pending"; org: string; email: string }
+  | { kind: "pending"; org: string; email: string; reference?: string | null }
   | { kind: "rejected"; org: string; email: string; reason?: string | null };
 
 function UniversityLoginForm() {
@@ -76,6 +54,7 @@ function UniversityLoginForm() {
   const [lastName, setLastName] = React.useState("");
   const [jobTitle, setJobTitle] = React.useState("");
   const [email, setEmail] = React.useState("");
+  const [emailError, setEmailError] = React.useState<string | null>(null);
   const [password, setPassword] = React.useState("");
   const [agreeTerms, setAgreeTerms] = React.useState(true);
   const [show, setShow] = React.useState(false);
@@ -97,16 +76,37 @@ function UniversityLoginForm() {
   const isFreeEmail = Boolean(emailDomain && FREE_EMAIL_DOMAINS.has(emailDomain));
 
   const goUniversity = () => {
-    router.replace(nextPath.startsWith("/university") ? nextPath : "/university");
+    const dest =
+      nextPath.startsWith("/university") && nextPath !== "/university/login" ? nextPath : "/university";
+    sessionStorage.setItem("aa-session", "1");
+    router.replace(dest);
     router.refresh();
   };
 
+  React.useEffect(() => {
+    if (mode !== "signin") return;
+    const supabase = createClient();
+    void (async () => {
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) return;
+      sessionStorage.setItem("aa-session", "1");
+      const { data: profile } = await supabase.rpc("get_my_profile");
+      const row = (Array.isArray(profile) ? profile[0] : profile) as Profile | null;
+      if (hasPortalAccess(row, "university_admin")) goUniversity();
+    })();
+    // Resume a magic-link session that landed on the login page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
+
   const signIn = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim() || !password) {
-      toast.error("Enter your email and password");
+    const problem = emailProblem(email);
+    if (problem || !password) {
+      setEmailError(problem);
+      if (!password && !problem) toast.error("Enter your password");
       return;
     }
+    setEmailError(null);
 
     setLoading(true);
     try {
@@ -122,13 +122,14 @@ function UniversityLoginForm() {
       if (profileError) throw profileError;
       const row = (Array.isArray(profile) ? profile[0] : profile) as Profile | null;
 
-      if (!row || row.role !== "university_admin") {
+      if (!hasPortalAccess(row, "university_admin")) {
         await supabase.auth.signOut();
         if (row?.requested_role === "university_admin" && row.approval_status === "pending") {
           setStatusView({
             kind: "pending",
             org: row.requested_org_name || "your university",
             email: row.email,
+            reference: requestReference(row),
           });
           return;
         }
@@ -144,7 +145,6 @@ function UniversityLoginForm() {
         throw new Error("This account does not have approved university admin access.");
       }
 
-      toast.success("Signed in");
       goUniversity();
     } catch (err) {
       toast.error(friendlyAuthError(err, "Could not sign in"));
@@ -155,10 +155,13 @@ function UniversityLoginForm() {
 
   const nextStep = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firstName.trim() || !lastName.trim() || !jobTitle.trim() || !email.trim() || !password) {
-      toast.error("Complete all required fields");
+    const problem = emailProblem(email);
+    if (!firstName.trim() || !lastName.trim() || !jobTitle.trim() || problem || !password) {
+      setEmailError(problem);
+      if (!problem) toast.error("Complete all required fields");
       return;
     }
+    setEmailError(null);
     if (!isPasswordStrong(password)) {
       toast.error("Please meet all password requirements");
       return;
@@ -215,7 +218,7 @@ function UniversityLoginForm() {
         ? website.trim()
         : `https://${website.trim()}`;
 
-      const { error: regError } = await supabase.rpc("register_university_admin", {
+      const { data: registered, error: regError } = await supabase.rpc("register_university_admin", {
         p_first_name: firstName.trim(),
         p_last_name: lastName.trim(),
         p_school_name: schoolName.trim(),
@@ -230,6 +233,7 @@ function UniversityLoginForm() {
         },
       });
       if (regError) throw regError;
+      const registeredRow = (Array.isArray(registered) ? registered[0] : registered) as Profile | null;
 
       await fetch("/api/access-requests/notify", { method: "POST" }).catch(() => {});
       await supabase.auth.signOut();
@@ -237,6 +241,7 @@ function UniversityLoginForm() {
         kind: "pending",
         org: schoolName.trim(),
         email: email.trim(),
+        reference: requestReference(registeredRow),
       });
       toast.success("University onboarding request submitted");
     } catch (err) {
@@ -247,22 +252,24 @@ function UniversityLoginForm() {
   };
 
   return (
-    <div className="grid min-h-dvh bg-white lg:grid-cols-[1.05fr_minmax(520px,1fr)]">
-      <PreviewPanel />
-      <div className="flex flex-col px-5 py-5 sm:px-10">
-        <div className="flex items-center justify-between">
-          <Link href="/" aria-label="AfterAdmit home" className="rounded-md">
-            <Logo />
-          </Link>
-          <span className="text-[13px] text-muted-foreground">
-            <span className="hidden sm:inline">Student? </span>
-            <Link href="/login" className="font-medium text-foreground hover:text-primary">
-              Student sign in
-            </Link>
-          </span>
-        </div>
-
-        <div className="mx-auto flex w-full max-w-[420px] flex-1 flex-col justify-center py-8">
+    <AuthSplit
+      image="/university-login.webp"
+      imageAlt="University campus"
+      eyebrow="Universities"
+      headline={
+        <>
+          Invite your class,
+          <br />
+          <span className="text-white/60">track every admit.</span>
+        </>
+      }
+      description="Admissions teams guide every student from offer to arrival."
+      headerAction={
+        <Link href="/login" className="font-medium text-foreground hover:text-primary">
+          Student sign in
+        </Link>
+      }
+    >
           {statusView?.kind === "pending" ? (
             <div className="space-y-4 rounded-2xl border p-6">
               <div className="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-3 py-1 text-[12px] font-medium text-primary">
@@ -276,6 +283,7 @@ function UniversityLoginForm() {
                 <span className="font-medium text-foreground">{statusView.org}</span>. To protect student
                 data, our team verifies every university admin manually.
               </p>
+              <RequestNumber value={statusView.reference} />
               <div className="space-y-2 rounded-xl bg-muted/50 p-3.5 text-[12.5px] text-muted-foreground">
                 <div className="flex items-start gap-2">
                   <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" />
@@ -337,66 +345,35 @@ function UniversityLoginForm() {
             </div>
           ) : mode === "signin" ? (
             <>
-              <h1 className="text-[24px] font-semibold tracking-[-0.03em] text-ink">
-                University sign in
-              </h1>
-              <p className="mt-1 text-[13.5px] text-muted-foreground">
-                Sign in with your approved university admin account.
-              </p>
+              <AuthSignInIntro
+                title="University sign in"
+                subtitle="Sign in with your approved university admin account."
+              />
 
-              <form className="mt-6 space-y-3.5" onSubmit={signIn}>
-                <div className="space-y-1.5">
-                  <Label htmlFor="email">Work email</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@university.edu"
-                    className="h-10"
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <Label htmlFor="password">Password</Label>
-                    <ForgotPasswordButton email={email} portal="university" />
-                  </div>
-                  <div className="relative">
-                    <Input
-                      id="password"
-                      type={show ? "text" : "password"}
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Your password"
-                      className="h-10 pr-10"
-                      required
-                      minLength={6}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShow((s) => !s)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-subtle hover:text-foreground"
-                      aria-label={show ? "Hide password" : "Show password"}
-                    >
-                      {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                    </button>
-                  </div>
-                </div>
-                <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
-                  <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="size-3.5 rounded border" />
-                  Keep me signed in on this device
-                </label>
-                <Button type="submit" variant="ink" size="lg" className="w-full" disabled={loading}>
-                  {loading ? "Signing in…" : "Sign in"}
-                  {!loading && <ArrowRight className="size-4" />}
-                </Button>
+              <form className="mt-6 space-y-3.5" noValidate onSubmit={signIn}>
+                <AuthEmailField
+                  label="Work email"
+                  value={email}
+                  error={emailError}
+                  placeholder="you@university.edu"
+                  onChange={(value) => {
+                    setEmail(value);
+                    if (emailError) setEmailError(null);
+                  }}
+                />
+                <SignInAccess
+                  email={email}
+                  portal="university"
+                  password={password}
+                  onPasswordChange={setPassword}
+                  remember={remember}
+                  onRememberChange={setRemember}
+                  loading={loading}
+                />
               </form>
 
-              <p className="mt-6 text-center text-[12.5px] text-muted-foreground">
-                Onboarding a new university?{" "}
+              <AuthSignInExtra>
+                New school?{" "}
                 <button
                   type="button"
                   className="font-medium text-foreground hover:text-primary"
@@ -405,9 +382,9 @@ function UniversityLoginForm() {
                     setStep(1);
                   }}
                 >
-                  Request university access
+                  Request access
                 </button>
-              </p>
+              </AuthSignInExtra>
             </>
           ) : (
             <>
@@ -430,7 +407,7 @@ function UniversityLoginForm() {
               </p>
 
               {step === 1 ? (
-                <form className="mt-5 space-y-3.5" onSubmit={nextStep}>
+                <form className="mt-5 space-y-3.5" noValidate onSubmit={nextStep}>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1.5">
                       <Label htmlFor="first">First name</Label>
@@ -453,16 +430,15 @@ function UniversityLoginForm() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="email">Official work email</Label>
-                    <Input
-                      id="email"
-                      type="email"
-                      autoComplete="email"
+                    <AuthEmailField
+                      label="Official work email"
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      error={emailError}
                       placeholder="name@university.edu"
-                      className="h-10"
-                      required
+                      onChange={(value) => {
+                        setEmail(value);
+                        if (emailError) setEmailError(null);
+                      }}
                     />
                     {isFreeEmail && (
                       <p className="text-[11.5px] text-amber-700">
@@ -545,13 +521,13 @@ function UniversityLoginForm() {
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1.5">
                       <Label htmlFor="country">Country</Label>
-                      <Input
+                      <AppSelect
                         id="country"
                         value={country}
-                        onChange={(e) => setCountry(e.target.value)}
-                        placeholder="United States"
-                        className="h-10"
-                        required
+                        onChange={setCountry}
+                        options={COUNTRY_OPTIONS}
+                        placeholder="Select a country"
+                        searchable
                       />
                     </div>
                     <div className="space-y-1.5">
@@ -577,18 +553,12 @@ function UniversityLoginForm() {
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="cohort">Annual admitted international students</Label>
-                    <select
+                    <AppSelect
                       id="cohort"
                       value={annualAdmits}
-                      onChange={(e) => setAnnualAdmits(e.target.value)}
-                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-[13.5px] focus:outline-none focus:ring-2 focus:ring-ring"
-                    >
-                      {COHORT_SIZES.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setAnnualAdmits}
+                      options={COHORT_SIZES.map((size) => ({ value: size, label: size }))}
+                    />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="note">Staff directory link or note (optional)</Label>
@@ -629,21 +599,7 @@ function UniversityLoginForm() {
             </>
           )}
           <AuthPortalLinks />
-        </div>
-
-        <div className="flex items-center justify-between text-[12px] text-subtle">
-          <span>© 2026 AfterAdmit, Inc.</span>
-          <div className="flex gap-4">
-            <Link className="hover:text-foreground" href="/legal/privacy">
-              Privacy
-            </Link>
-            <Link className="hover:text-foreground" href="/legal/terms">
-              Terms
-            </Link>
-          </div>
-        </div>
-      </div>
-    </div>
+    </AuthSplit>
   );
 }
 
@@ -651,9 +607,7 @@ export default function UniversityLoginPage() {
   return (
     <React.Suspense
       fallback={
-        <div className="grid min-h-dvh place-items-center bg-white text-[13px] text-muted-foreground">
-          Loading…
-        </div>
+        <LogoLoader fill />
       }
     >
       <UniversityLoginForm />

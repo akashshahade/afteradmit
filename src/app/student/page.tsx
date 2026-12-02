@@ -9,25 +9,29 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Button } from "@/components/ui/button";
 import { ActivityRings } from "@/components/charts/activity-rings";
 import { PageContainer } from "@/components/shell/app-shell";
+import { DismissButton, useWelcomeBanner, WelcomeBanner } from "@/components/shell/workspace-welcome";
 import { useStudent } from "@/components/student/store";
 import { DueBadge, StatusIcon } from "@/components/student/milestone-bits";
 import { displayName } from "@/lib/auth-profile";
-import { daysBetween, isOverdue, RING_COLORS, school, stages, student, TODAY } from "@/lib/data";
+import { daysBetween, isOverdue, RING_COLORS, stages, TODAY } from "@/lib/data";
 
 const ORANGE = "#FF4500";
 const INK = "#18181B";
 
 export default function StudentDashboard() {
   const { milestones, stats, setStatus, profile, programDates } = useStudent();
+  const welcome = useWelcomeBanner("aa-student-welcome-v4");
   const [activeRing, setActiveRing] = React.useState<number | null>(null);
   const firstName =
     profile?.first_name?.trim() ||
     displayName(profile ?? { first_name: "", last_name: "", email: "there" }).split(" ")[0] ||
-    student.firstName;
+    "there";
 
-  const programStart = programDates?.program_start ?? school.dates.programStart;
-  const daysToStart = daysBetween(TODAY, programStart);
-  const thisMonth = milestones.filter((m) => m.due.startsWith("2027-05"));
+  const programStart = programDates?.program_start ?? "";
+  const daysToStart = programStart ? daysBetween(TODAY, programStart) : 0;
+  const monthKey = TODAY.slice(0, 7);
+  const monthLabel = new Date(`${TODAY}T12:00:00`).toLocaleString("en-US", { month: "long" });
+  const thisMonth = milestones.filter((m) => m.due.startsWith(monthKey));
   const monthDone = thisMonth.filter((m) => m.status === "done").length;
   const doneList = milestones.filter((m) => m.status === "done");
   const onTime = doneList.filter((m) => m.completedAt && m.completedAt <= m.due).length;
@@ -44,30 +48,50 @@ export default function StudentDashboard() {
   }).length;
 
   const nextDeadline = [
-    { label: "Housing deadline", date: programDates?.housing_deadline ?? school.dates.housingDeadline },
-    { label: "Health forms", date: programDates?.health_form_deadline ?? school.dates.healthFormDeadline },
-    { label: "Insurance waiver", date: programDates?.insurance_waiver_deadline ?? school.dates.insuranceWaiverDeadline },
-    { label: "Orientation", date: programDates?.orientation_date ?? school.dates.orientation },
+    { label: "Housing deadline", date: programDates?.housing_deadline },
+    { label: "Health forms", date: programDates?.health_form_deadline },
+    { label: "Insurance waiver", date: programDates?.insurance_waiver_deadline },
+    { label: "Orientation", date: programDates?.orientation_date },
   ]
     .filter((d): d is { label: string; date: string } => !!d.date)
-    .find((d) => daysBetween(TODAY, d.date) >= 0) ?? {
-    label: "Program start",
-    date: programStart,
-  };
+    .find((d) => daysBetween(TODAY, d.date) >= 0);
+
+  const joinedOn = profile?.onboarding_completed_at?.slice(0, 10) ?? TODAY;
+  const journeyDays = programStart ? Math.max(daysBetween(joinedOn, programStart), 1) : 1;
+  const elapsed = programStart ? Math.max(journeyDays - daysToStart, 0) : 0;
 
   const TRACK = "#F1F1F3";
   const rings = [
     { label: "Roadmap", sub: `${stats.done} of ${stats.total} milestones`, value: stats.pct / 100, display: `${stats.pct}%`, color: RING_COLORS.roadmap, track: TRACK },
-    { label: "This month", sub: "May milestones completed", value: thisMonth.length ? monthDone / thisMonth.length : 0, display: `${monthDone}/${thisMonth.length}`, color: RING_COLORS.month, track: TRACK },
+    { label: "This month", sub: `${monthLabel} milestones completed`, value: thisMonth.length ? monthDone / thisMonth.length : 0, display: `${monthDone}/${thisMonth.length}`, color: RING_COLORS.month, track: TRACK },
     { label: "On time", sub: "Finished before the due date", value: onTimePct / 100, display: `${onTimePct}%`, color: RING_COLORS.onTime, track: TRACK },
   ];
 
-  const journeyDays = Math.max(daysBetween(student.joined, programStart), 1);
-  const elapsed = Math.max(journeyDays - daysToStart, 0);
-
   return (
     <PageContainer className="max-w-[1080px]">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      {welcome.open && (
+        <WelcomeBanner
+          eyebrow="Welcome"
+          title="You're in. Here's how to start."
+          lines={[
+            "Walk your roadmap and mark a step when it's done.",
+            "Your dates come from the program your university set up.",
+            "Classmates and vetted partners are here when you need them.",
+          ]}
+          onClose={welcome.close}
+          image="/login1.avif"
+          imageAlt="Students on campus"
+          action={
+            <>
+              <Button asChild size="sm" variant="ink">
+                <Link href="/student/roadmap">Open roadmap</Link>
+              </Button>
+              <DismissButton onClick={welcome.close} />
+            </>
+          }
+        />
+      )}
+      <div className={welcome.open ? "mt-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between" : "flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"}>
         <div>
           <h1 className="flex items-center gap-2 text-[22px] font-semibold tracking-[-0.03em] text-ink sm:text-[26px]">
             Good morning, {firstName}
@@ -76,12 +100,13 @@ export default function StudentDashboard() {
             </span>
           </h1>
           <p className="mt-1 text-[13.5px] text-muted-foreground">
+            {profile?.batch_id && programDates?.batch_name ? `You're in ${programDates.batch_name}. ` : ""}
             {stats.overdue > 0 ? (
               <>
                 <span className="font-medium text-destructive">{stats.overdue} overdue</span> · {dueSoon} due in the next 30 days
               </>
             ) : (
-              "You're on track. Here's what's next."
+              "Here's what's next."
             )}
           </p>
         </div>
@@ -92,7 +117,6 @@ export default function StudentDashboard() {
         </Button>
       </div>
 
-      <FirstStudentGuide firstName={firstName} nextTitle={upNext[0]?.title} />
 
       <Card data-tour="journey" className="mt-6 overflow-hidden shadow-sm sm:mt-7">
         <div className="grid md:grid-cols-[minmax(0,1fr)_280px]">
@@ -139,30 +163,43 @@ export default function StudentDashboard() {
 
           <div className="relative flex flex-col border-t p-5 sm:p-7 md:border-l md:border-t-0">
             <div className="pointer-events-none absolute -right-20 -top-20 size-56 rounded-full bg-primary/[0.07] blur-2xl" />
-            <div className="relative flex items-center gap-1.5 text-[12px] text-muted-foreground">
-              <CalendarDays className="size-3.5" /> Program starts {formatDate(programStart, { month: "short", day: "numeric", year: "numeric" })}
-              {programDates?.batch_name ? ` · ${programDates.batch_name}` : ""}
-            </div>
-            <div className="relative mt-2 flex items-baseline gap-1.5">
-              <span className="tabular text-[32px] font-semibold leading-none tracking-[-0.035em] text-ink">{daysToStart}</span>
-              <span className="text-[13px] text-muted-foreground">days to go</span>
-            </div>
-            <div className="relative mt-4">
-              <div className="h-1 overflow-hidden rounded-full bg-muted">
-                <div className="h-full rounded-full bg-ink" style={{ width: `${(elapsed / journeyDays) * 100}%` }} />
+            {programStart ? (
+              <>
+                <div className="relative flex items-center gap-1.5 text-[12px] text-muted-foreground">
+                  <CalendarDays className="size-3.5" /> Program starts {formatDate(programStart, { month: "short", day: "numeric", year: "numeric" })}
+                  {programDates?.batch_name ? ` · ${programDates.batch_name}` : ""}
+                </div>
+                <div className="relative mt-2 flex items-baseline gap-1.5">
+                  <span className="tabular text-[32px] font-semibold leading-none tracking-[-0.035em] text-ink">{daysToStart}</span>
+                  <span className="text-[13px] text-muted-foreground">days to go</span>
+                </div>
+                <div className="relative mt-4">
+                  <div className="h-1 overflow-hidden rounded-full bg-muted">
+                    <div className="h-full rounded-full bg-ink" style={{ width: `${Math.min(100, (elapsed / journeyDays) * 100)}%` }} />
+                  </div>
+                  <div className="tabular mt-1.5 flex justify-between text-[11px] text-subtle">
+                    <span>Admitted</span>
+                    <span>
+                      Day {elapsed} of {journeyDays}
+                    </span>
+                  </div>
+                </div>
+                {nextDeadline ? (
+                  <div className="relative mt-5 flex items-center gap-2 rounded-lg border px-3 py-2 text-[12.5px] md:mt-auto">
+                    <span className="size-1.5 rounded-full bg-primary" />
+                    <span className="flex-1 truncate font-medium">{nextDeadline.label}</span>
+                    <span className="tabular text-muted-foreground">{formatDate(nextDeadline.date)}</span>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <div className="relative">
+                <div className="text-[14px] font-semibold">Program dates</div>
+                <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+                  Your university hasn&apos;t published a start date yet. It will show up here once your intake is set.
+                </p>
               </div>
-              <div className="tabular mt-1.5 flex justify-between text-[11px] text-subtle">
-                <span>Admitted</span>
-                <span>
-                  Day {elapsed} of {journeyDays}
-                </span>
-              </div>
-            </div>
-            <div className="relative mt-5 flex items-center gap-2 rounded-lg border px-3 py-2 text-[12.5px] md:mt-auto">
-              <span className="size-1.5 rounded-full bg-primary" />
-              <span className="flex-1 truncate font-medium">{nextDeadline.label}</span>
-              <span className="tabular text-muted-foreground">{formatDate(nextDeadline.date)}</span>
-            </div>
+            )}
           </div>
         </div>
       </Card>
@@ -235,39 +272,5 @@ export default function StudentDashboard() {
         </Card>
       </div>
     </PageContainer>
-  );
-}
-
-function FirstStudentGuide({ firstName, nextTitle }: { firstName: string; nextTitle?: string }) {
-  const [open, setOpen] = React.useState(false);
-  React.useEffect(() => {
-    if (!localStorage.getItem("aa-student-guided")) setOpen(true);
-  }, []);
-  if (!open) return null;
-  return (
-    <Card className="mt-6">
-      <CardHeader>
-        <CardTitle>Welcome, {firstName}. Here is how AfterAdmit works.</CardTitle>
-        <CardDescription>
-          Your university invited you. This is your private checklist from admit to arrival. Your school only sees overall progress, not every click.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-2 text-[13.5px] text-muted-foreground">
-        <p>1. Finish the items on your roadmap. {nextTitle ? `Start with “${nextTitle}”.` : "Start with the first open milestone."}</p>
-        <p>2. Deadlines come from your school’s batch, so the dates are the ones they set.</p>
-        <p>3. Community and marketplace are optional. Join a space only if you want classmates or vetted services.</p>
-        <Button
-          size="sm"
-          variant="outline"
-          className="mt-2"
-          onClick={() => {
-            localStorage.setItem("aa-student-guided", "1");
-            setOpen(false);
-          }}
-        >
-          I understand
-        </Button>
-      </CardContent>
-    </Card>
   );
 }

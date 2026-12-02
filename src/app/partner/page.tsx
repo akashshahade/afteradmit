@@ -10,8 +10,9 @@ import { cn, formatNumber } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { PageContainer, PageHeader } from "@/components/shell/app-shell";
+import { LogoLoader } from "@/components/brand/logo";
+import { DismissButton, useWelcomeBanner, WelcomeBanner } from "@/components/shell/workspace-welcome";
 import { ChartTooltip, KpiCard } from "@/components/charts/chart-bits";
 import { SegmentedDonut } from "@/components/charts/segmented-donut";
 import { loadPartnerOverview, type PartnerOverview } from "@/lib/partner-live";
@@ -19,6 +20,7 @@ import { loadPartnerOverview, type PartnerOverview } from "@/lib/partner-live";
 const ringColors = ["#6366F1", "#14B8A6", "#F59E0B", "#EC4899"];
 
 export default function PartnerOverviewPage() {
+  const welcome = useWelcomeBanner("aa-partner-welcome-v4");
   const [overview, setOverview] = React.useState<PartnerOverview | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [activeRing, setActiveRing] = React.useState<number | null>(null);
@@ -48,22 +50,7 @@ export default function PartnerOverviewPage() {
   const activeCount = overview?.active_listings ?? listings.filter((l) => l.active).length;
   const totalListings = overview?.total_listings ?? listings.length;
 
-  if (loading) {
-    return (
-      <PageContainer>
-        <PageHeader eyebrow="Partner portal" title="Overview" description="Loading your dashboard…" />
-        <div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-[108px] rounded-2xl" />
-          ))}
-        </div>
-        <div className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-          <Skeleton className="h-[320px] rounded-2xl" />
-          <Skeleton className="h-[320px] rounded-2xl" />
-        </div>
-      </PageContainer>
-    );
-  }
+  if (loading) return <LogoLoader className="min-h-[70vh]" />;
 
   return (
     <PageContainer>
@@ -72,6 +59,29 @@ export default function PartnerOverviewPage() {
         title={`Welcome back`}
         description="How your listings are performing with admitted students."
       />
+
+      {welcome.open && (
+        <WelcomeBanner
+          eyebrow="Welcome"
+          title="Your listings can reach admitted students."
+          lines={[
+            "Add a listing for the moment a student needs you.",
+            "Students leave AfterAdmit to finish anything on your site.",
+            "Leads show up here when someone clicks through.",
+          ]}
+          onClose={welcome.close}
+          image="/partner_login.avif"
+          imageAlt="A city street at dusk"
+          action={
+            <>
+              <Button asChild size="sm" variant="ink">
+                <Link href="/partner/listings">Open listings</Link>
+              </Button>
+              <DismissButton onClick={welcome.close} />
+            </>
+          }
+        />
+      )}
 
       <div data-tour="kpis" className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard

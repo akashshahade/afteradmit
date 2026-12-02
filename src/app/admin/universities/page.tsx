@@ -4,14 +4,13 @@ import * as React from "react";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, Search, Ellipsis, Check, Upload, Copy, Store, UserPlus, Building2, CalendarDays, ArrowRight, ArrowLeft } from "lucide-react";
+import { Plus, Search, Ellipsis, Check, Copy, Store, UserPlus, Building2, CalendarDays, ArrowRight, ArrowLeft } from "lucide-react";
 
 import { cn, formatNumber } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -19,8 +18,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { FormSheet, type FormSheetConfig } from "@/components/shell/form-sheet";
 import { type University } from "@/lib/ops-data";
-import { providers } from "@/lib/data";
-import { loadAdminSchools, setSchoolArchived, upsertSchool, type AdminSchool } from "@/lib/admin-live";
+import { loadAdminSchools, setSchoolArchived, upsertSchool, createSchoolBatch, type AdminSchool } from "@/lib/admin-live";
 
 function schoolColor(name: string) {
   let h = 0;
@@ -39,10 +37,11 @@ function mapAdminSchool(s: AdminSchool): University & { inviteTotal: number; arc
     terms: s.batches ? [`${s.batches} batch${s.batches === 1 ? "" : "es"}`] : [],
     students: s.students,
     signedUp: s.joined,
-    avgProgress: s.invited ? Math.round((s.joined / s.invited) * 100) : 0,
+    avgProgress: s.avg_progress ?? 0,
     status: s.archived_at ? "Onboarding" : s.students > 0 ? "Live" : "Onboarding",
     color: schoolColor(s.name),
-    admins: 0,
+    admins: s.admins ?? 0,
+    logo: s.logo_url || undefined,
     inviteTotal: s.invited,
     archived: Boolean(s.archived_at),
   };
@@ -66,11 +65,18 @@ function NewUniversitySheet({
   onCreated: () => void;
 }) {
   const [step, setStep] = React.useState(0);
-  const [color, setColor] = React.useState("#2774AE");
-  const [admins, setAdmins] = React.useState(["admissions@lakeside.edu", ""]);
+  const [admins, setAdmins] = React.useState([""]);
   const [universityName, setUniversityName] = React.useState("");
   const [domain, setDomain] = React.useState("");
   const [intlContact, setIntlContact] = React.useState("");
+  const [termName, setTermName] = React.useState("");
+  const [program, setProgram] = React.useState("Full-Time MBA");
+  const [programStart, setProgramStart] = React.useState("");
+  const [orientation, setOrientation] = React.useState("");
+  const [deposit, setDeposit] = React.useState("");
+  const [housing, setHousing] = React.useState("");
+  const [insurance, setInsurance] = React.useState("");
+  const [health, setHealth] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const handleOpenChange = (o: boolean) => {
     if (!o) {
@@ -110,24 +116,10 @@ function NewUniversitySheet({
                 <Label>University name</Label>
                 <Input placeholder="e.g. Lakeside Institute of Technology" value={universityName} onChange={(e) => setUniversityName(e.target.value)} />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label>Email domain</Label>
-                  <Input placeholder="lakeside.edu" value={domain} onChange={(e) => setDomain(e.target.value)} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Brand colour</Label>
-                  <div className="flex items-center gap-2 rounded-lg border px-2 shadow-xs">
-                    <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="size-6 cursor-pointer rounded border-0 bg-transparent p-0" />
-                    <input value={color} onChange={(e) => setColor(e.target.value)} className="h-9 flex-1 bg-transparent font-mono text-[13px] outline-none" />
-                  </div>
-                </div>
-              </div>
               <div className="space-y-1.5">
-                <Label>Logo</Label>
-                <div className="flex h-24 flex-col items-center justify-center rounded-xl border border-dashed text-[12.5px] text-muted-foreground">
-                  <Upload className="mb-1.5 size-4" /> SVG or PNG, at least 400px wide
-                </div>
+                <Label>Email domain</Label>
+                <Input placeholder="lakeside.edu" value={domain} onChange={(e) => setDomain(e.target.value)} />
+                <p className="text-[12px] text-muted-foreground">This becomes the school&apos;s internal key. Add a logo later from the university page.</p>
               </div>
               <div className="space-y-1.5">
                 <Label>International office contact</Label>
@@ -137,54 +129,59 @@ function NewUniversitySheet({
           )}
           {step === 1 && (
             <div className="space-y-4">
-              <div className="space-y-1.5">
-                <Label>Term name</Label>
-                <Input defaultValue="Fall 2027" />
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>Term name</Label>
+                  <Input value={termName} onChange={(e) => setTermName(e.target.value)} placeholder="Fall 2027" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Program</Label>
+                  <Input value={program} onChange={(e) => setProgram(e.target.value)} />
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                {["Program start", "Orientation", "Deposit deadline", "Housing deadline", "Insurance waiver deadline", "Health form deadline"].map((d) => (
-                  <div key={d} className="space-y-1.5">
-                    <Label>{d}</Label>
-                    <Input type="date" defaultValue="2027-09-20" />
-                  </div>
-                ))}
+                <div className="space-y-1.5">
+                  <Label>Program start</Label>
+                  <Input type="date" value={programStart} onChange={(e) => setProgramStart(e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Orientation</Label>
+                  <Input type="date" value={orientation} onChange={(e) => setOrientation(e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Deposit deadline</Label>
+                  <Input type="date" value={deposit} onChange={(e) => setDeposit(e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Housing deadline</Label>
+                  <Input type="date" value={housing} onChange={(e) => setHousing(e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Insurance waiver deadline</Label>
+                  <Input type="date" value={insurance} onChange={(e) => setInsurance(e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Health form deadline</Label>
+                  <Input type="date" value={health} onChange={(e) => setHealth(e.target.value)} />
+                </div>
               </div>
-              <p className="text-[12px] text-muted-foreground">These anchor dates drive every milestone due date (anchor + offset days).</p>
+              <p className="text-[12px] text-muted-foreground">Leave this blank to create the school without an intake. A program start is required before dates are saved.</p>
             </div>
           )}
           {step === 2 && (
-            <div className="space-y-3">
-              <div className="rounded-xl border p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-[13.5px] font-semibold">AfterAdmit Master Template</div>
-                    <div className="text-[12px] text-muted-foreground">v3.2 · 9 stages · 38 milestones · updated May 2</div>
-                  </div>
-                  <Badge variant="success">Recommended</Badge>
-                </div>
-              </div>
-              <label className="flex items-center gap-2.5 text-[13px]">
-                <Checkbox defaultChecked /> Link milestones to master so template updates can be pushed
-              </label>
-              <label className="flex items-center gap-2.5 text-[13px]">
-                <Checkbox defaultChecked /> Include international-only milestones
-              </label>
+            <div className="rounded-xl border p-4">
+              <div className="text-[13.5px] font-semibold">AfterAdmit roadmap</div>
+              <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+                This school uses the live AfterAdmit roadmap. Students see those stages, dated from the intake you set. Wording is edited from Roadmap, and a template push updates every school.
+              </p>
             </div>
           )}
           {step === 3 && (
-            <div className="space-y-2">
-              {providers.slice(0, 8).map((p, i) => (
-                <label key={p.id} className="flex cursor-pointer items-center gap-3 rounded-xl border p-3 hover:bg-[#fafafa]">
-                  <Checkbox defaultChecked={i < 6} />
-                  <span className="flex size-8 items-center justify-center rounded-lg text-[11px] font-bold text-white" style={{ background: p.color }}>
-                    {p.initials}
-                  </span>
-                  <span className="flex-1">
-                    <span className="block text-[13px] font-medium">{p.name}</span>
-                    <span className="block text-[12px] text-muted-foreground">{p.category}</span>
-                  </span>
-                </label>
-              ))}
+            <div className="rounded-xl border p-4">
+              <div className="text-[13.5px] font-semibold">Shared marketplace</div>
+              <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+                Providers are shared across AfterAdmit. Add or edit them on the Providers page. There isn&apos;t a separate provider list to attach to this school.
+              </p>
             </div>
           )}
           {step === 4 && (
@@ -225,16 +222,50 @@ function NewUniversitySheet({
                 void (async () => {
                   setSaving(true);
                   try {
-                    const short = universityName.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || domain.split(".")[0]?.slice(0, 4).toUpperCase() || "SCH";
+                    const anyTerm = [termName, programStart, orientation, deposit, housing, insurance, health].some((value) => value.trim());
+                    if (anyTerm && !programStart) throw new Error("Add a program start before saving the intake");
+                    const schoolKey = domain.trim().toLowerCase() || universityName.trim().toLowerCase().replace(/\s+/g, "-");
+                    const short = universityName.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || schoolKey.slice(0, 4).toUpperCase() || "SCH";
                     await upsertSchool({
-                      name: domain.trim() || universityName.trim().toLowerCase().replace(/\s+/g, "-"),
+                      name: schoolKey,
                       full_name: universityName.trim(),
                       short_name: short,
-                      support_email: intlContact.trim() || (domain ? `intl.office@${domain.trim()}` : null),
+                      support_email: intlContact.trim() || null,
                     });
+                    const emails = admins.map((email) => email.trim()).filter(Boolean);
+                    const failed: string[] = [];
+                    for (const email of emails) {
+                      const res = await fetch("/api/staff/invite", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ email, kind: "school", school: schoolKey, role: "Admin" }),
+                      });
+                      if (!res.ok) {
+                        const json = (await res.json().catch(() => ({}))) as { error?: string };
+                        failed.push(json.error || email);
+                      }
+                    }
+                    if (programStart) {
+                      await createSchoolBatch(schoolKey, {
+                        name: termName.trim() || "Intake",
+                        program: program.trim() || "Full-Time MBA",
+                        program_start: programStart,
+                        orientation_date: orientation,
+                        deposit_deadline: deposit,
+                        housing_deadline: housing,
+                        insurance_waiver_deadline: insurance,
+                        health_form_deadline: health,
+                      });
+                    }
                     handleOpenChange(false);
                     onCreated();
-                    toast.success("University created", { description: "School record saved." });
+                    toast.success("University created", {
+                      description: failed.length
+                        ? `School saved. ${failed.length} admin invite${failed.length === 1 ? "" : "s"} could not be sent.`
+                        : emails.length
+                          ? "School saved and admin invites sent."
+                          : "School record saved.",
+                    });
                   } catch (e) {
                     toast.error(e instanceof Error ? e.message : "Could not create university");
                   } finally {
@@ -309,7 +340,7 @@ function UniversitiesInner() {
             {list.map((u) => {
               const act = u.inviteTotal ? Math.round((u.signedUp / u.inviteTotal) * 100) : u.students ? Math.round((u.signedUp / u.students) * 100) : 0;
               return (
-                <TableRow key={u.id}>
+                <TableRow key={u.id} className="cursor-pointer" onClick={() => router.push(`/admin/universities/${encodeURIComponent(u.id)}`)}>
                   <TableCell>
                     <div className="flex items-center gap-3">
                       <span className="flex size-8 items-center justify-center rounded-lg text-[11px] font-bold text-white" style={{ background: u.color }}>
@@ -337,7 +368,7 @@ function UniversitiesInner() {
                   </TableCell>
                   <TableCell className="tabular">{u.avgProgress}%</TableCell>
                   <TableCell className="tabular">{u.admins}</TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="text-right" onClick={(event) => event.stopPropagation()}>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="icon-xs" aria-label="Actions">
@@ -345,43 +376,9 @@ function UniversitiesInner() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem
-                          onSelect={() =>
-                            setForm({
-                              title: `Edit ${u.short}`,
-                              success: "University updated",
-                              successDescription: u.short,
-                              fields: [
-                                { name: "name", label: "University name", defaultValue: u.name, required: true },
-                                { name: "short", label: "Short name", defaultValue: u.short, required: true },
-                                { name: "domain", label: "Email domain", defaultValue: u.domain },
-                                { name: "intl", label: "International office contact", type: "email", defaultValue: `intl.office@${u.domain}` },
-                              ],
-                            })
-                          }
-                        >
-                          Edit details
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onSelect={() =>
-                            setForm({
-                              title: `Terms · ${u.short}`,
-                              description: "Anchor dates drive every milestone due date.",
-                              success: "Term dates saved",
-                              successDescription: "Student roadmaps update automatically.",
-                              fields: [
-                                { name: "term", label: "Term", type: "select", defaultValue: u.terms[0] ?? "Fall 2027", options: ["Fall 2027", "Spring 2028", "Fall 2028"] },
-                                { name: "start", label: "Program start", type: "date", defaultValue: "2027-09-20" },
-                                { name: "orientation", label: "Orientation", type: "date", defaultValue: "2027-09-13" },
-                                { name: "deposit", label: "Deposit deadline", type: "date", defaultValue: "2027-05-01" },
-                                { name: "housing", label: "Housing deadline", type: "date", defaultValue: "2027-06-01" },
-                              ],
-                            })
-                          }
-                        >
-                          Manage terms
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => router.push("/admin/providers")}>Assign providers</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => router.push(`/admin/universities/${encodeURIComponent(u.id)}`)}>Edit details</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => router.push(`/admin/universities/${encodeURIComponent(u.id)}#terms`)}>Manage terms</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => router.push("/admin/providers")}>Marketplace providers</DropdownMenuItem>
                         <DropdownMenuItem
                           onSelect={() =>
                             setForm({
@@ -391,15 +388,34 @@ function UniversitiesInner() {
                               success: "Admin invite sent",
                               fields: [
                                 { name: "email", label: "Email", type: "email", required: true, placeholder: `name@${u.domain}` },
-                                { name: "role", label: "Role", type: "select", options: ["Admin", "Editor", "Viewer"] },
+                                { name: "role", label: "Role", type: "select", options: ["Admin"] },
                               ],
+                              onSubmit: async (values) => {
+                                const res = await fetch("/api/staff/invite", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ email: values.email, kind: "school", school: u.id, role: "Admin" }),
+                                });
+                                const json = (await res.json()) as { error?: string };
+                                if (!res.ok) throw new Error(json.error || "Could not send the invite");
+                              },
                             })
                           }
                         >
                           Invite admins
                         </DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => router.push("/admin/invites")}>Invite students</DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => toast.success("Template update pushed", { description: u.short })}>Push template update</DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            void import("@/lib/supabase/client").then(async ({ createClient }) => {
+                              const { error } = await createClient().rpc("push_catalog_to_schools");
+                              if (error) toast.error(error.message);
+                              else toast.success("Roadmap text updated for every school");
+                            });
+                          }}
+                        >
+                          Push template update
+                        </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
                           onSelect={() => {
@@ -433,10 +449,10 @@ function UniversitiesInner() {
           <div className="mt-3 divide-y rounded-xl border">
             {archivedList.map((u) => (
               <div key={u.id} className="flex items-center justify-between gap-3 px-4 py-3 text-[13.5px]">
-                <div>
+                <button type="button" className="min-w-0 text-left" onClick={() => router.push(`/admin/universities/${encodeURIComponent(u.id)}`)}>
                   <div className="font-medium">{u.short}</div>
                   <div className="text-[12.5px] text-muted-foreground">{u.name}</div>
-                </div>
+                </button>
                 <Button
                   size="sm"
                   variant="outline"

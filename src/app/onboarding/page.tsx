@@ -6,13 +6,13 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, ArrowRight, Check, ChevronsUpDown, EyeOff, LayoutGrid, Loader2, Route, Search } from "lucide-react";
 
-import { cn } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { school, stages } from "@/lib/data";
-import { COUNTRIES } from "@/lib/countries";
+import { stages } from "@/lib/data";
+import { COUNTRY_OPTIONS } from "@/lib/countries";
 import { createClient } from "@/lib/supabase/client";
 import { displayName, type Profile } from "@/lib/auth-profile";
 import {
@@ -22,26 +22,34 @@ import {
   type OnboardingAnswers,
 } from "@/lib/student-progress";
 
+type SchoolBatch = {
+  id: string;
+  name: string;
+  program: string;
+  program_start: string;
+};
+
 type Q = {
   id: string;
   title: string;
   help: string;
-  options?: { label: string; sub?: string }[];
+  options?: { label: string; sub?: string; value?: string }[];
   multi?: boolean;
   kind?: "choices" | "country";
 };
 
-const questions: Q[] = [
+function programChoices(names: string[]) {
+  const unique = [...new Set(names.map((name) => name.trim()).filter(Boolean))];
+  return unique.map((label) => ({ label }));
+}
+
+function buildQuestions(programs: { label: string }[]): Q[] {
+  return [
   {
     id: "program",
     title: "Which program are you joining?",
-    help: "We'll pull your program's dates and orientation schedule.",
-    options: [
-      { label: "Full-Time MBA" },
-      { label: "Fully Employed MBA" },
-      { label: "Executive MBA" },
-      { label: "Master of Financial Engineering" },
-    ],
+    help: "These are the programs your university offers.",
+    options: programs,
   },
   {
     id: "country",
@@ -93,11 +101,12 @@ const questions: Q[] = [
     help: "We'll mark that milestone done if you already have.",
     options: [{ label: "Yes, I've accepted" }, { label: "Not yet" }],
   },
-];
+  ];
+}
 
 function toAnswers(raw: Record<string, string[]>): OnboardingAnswers {
   return {
-    program: raw.program?.[0] ?? "Full-Time MBA",
+    program: raw.program?.[0] ?? "",
     country: raw.country?.[0] ?? "Other country",
     visa: raw.visa?.[0] ?? "F-1",
     funding: raw.funding ?? [],
@@ -136,7 +145,8 @@ function CountryPicker({
 }) {
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
-  const filtered = COUNTRIES.filter((c) => c.toLowerCase().includes(query.trim().toLowerCase()));
+  const selected = COUNTRY_OPTIONS.find((country) => country.label === value);
+  const filtered = COUNTRY_OPTIONS.filter((country) => country.label.toLowerCase().includes(query.trim().toLowerCase()));
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -150,7 +160,11 @@ function CountryPicker({
               : "hover:border-[#d4d4d8]",
           )}
         >
-          <span className={cn(value ? "font-medium text-ink" : "text-muted-foreground")}>
+          <span className={cn("flex items-center gap-2", value ? "font-medium text-ink" : "text-muted-foreground")}>
+            {selected?.flag ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={`https://flagcdn.com/20x15/${selected.flag}.png`} alt="" width={20} height={15} className="rounded-[2px]" />
+            ) : null}
             {value || "Search countries…"}
           </span>
           <ChevronsUpDown className="size-4 text-muted-foreground" />
@@ -169,22 +183,30 @@ function CountryPicker({
         </div>
         <ul className="max-h-64 overflow-y-auto">
           {filtered.map((c) => {
-            const on = value === c;
+            const on = value === c.label;
             return (
-              <li key={c}>
+              <li key={c.label}>
                 <button
                   type="button"
                   onClick={() => {
-                    onChange(c);
+                    onChange(c.label);
                     setOpen(false);
                     setQuery("");
                   }}
                   className={cn(
-                    "flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[13.5px]",
+                    "flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left text-[13.5px]",
                     on ? "bg-primary-soft font-medium text-primary" : "hover:bg-muted",
                   )}
                 >
-                  {c}
+                  <span className="flex items-center gap-2.5">
+                    {c.flag ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={`https://flagcdn.com/20x15/${c.flag}.png`} alt="" width={20} height={15} className="rounded-[2px]" />
+                    ) : (
+                      <span className="inline-block w-5" />
+                    )}
+                    {c.label}
+                  </span>
                   {on && <Check className="size-3.5" strokeWidth={3} />}
                 </button>
               </li>
@@ -205,10 +227,38 @@ export default function OnboardingPage() {
   const [answers, setAnswers] = React.useState<Record<string, string[]>>({});
   const [phase, setPhase] = React.useState<"loading" | "welcome" | "questions" | "building" | "ready">("loading");
   const [profile, setProfile] = React.useState<Profile | null>(null);
+  const [programs, setPrograms] = React.useState<{ label: string }[]>([]);
+  const [batches, setBatches] = React.useState<SchoolBatch[]>([]);
   const [hidden, setHidden] = React.useState<string[]>([]);
+  const questions = React.useMemo(() => {
+    const base = buildQuestions(programs);
+    const assigned = batches.some((batch) => batch.id === profile?.batch_id);
+    const rest = base.filter((item) => item.id !== "program");
+    if (assigned || batches.length === 1) return rest.length ? rest : base;
+    if (batches.length > 1) {
+      return [
+        {
+          id: "batch",
+          title: "Which class are you joining?",
+          help: "Your university set the dates on each class. Your roadmap follows the one you pick.",
+          options: batches.map((batch) => ({
+            label: `${batch.name} · ${batch.program}`,
+            value: batch.id,
+            sub: `Starts ${formatDate(batch.program_start, { month: "short", day: "numeric", year: "numeric" })}`,
+          })),
+        },
+        ...rest,
+      ];
+    }
+    return base;
+  }, [batches, profile?.batch_id, programs]);
 
   const q = questions[step];
   const total = questions.length;
+  const joinedBatch =
+    batches.find((batch) => batch.id === answers.batch?.[0]) ??
+    batches.find((batch) => batch.id === profile?.batch_id) ??
+    (batches.length === 1 ? batches[0] : null);
 
   React.useEffect(() => {
     (async () => {
@@ -220,8 +270,18 @@ export default function OnboardingPage() {
         router.replace("/login?next=/onboarding");
         return;
       }
-      const { data } = await supabase.rpc("get_my_profile");
+      const [{ data }, { data: programRows }, { data: batchRows }] = await Promise.all([
+        supabase.rpc("get_my_profile"),
+        supabase.rpc("list_my_school_programs"),
+        supabase.rpc("list_my_school_batches"),
+      ]);
+      setBatches((batchRows as SchoolBatch[] | null) ?? []);
       const prof = (Array.isArray(data) ? data[0] : data) as Profile | null;
+      const names = ((programRows as { name?: string }[] | null) ?? [])
+        .map((row) => row.name ?? "")
+        .filter(Boolean);
+      if (prof?.program && !names.includes(prof.program)) names.unshift(prof.program);
+      setPrograms(programChoices(names));
       setProfile(prof);
       if (prof?.onboarding_completed_at) {
         router.replace("/student");
@@ -233,8 +293,12 @@ export default function OnboardingPage() {
 
   const finish = React.useCallback(async () => {
     setPhase("building");
-    const parsed = toAnswers(answers);
-    setHidden(hiddenLabels(parsed));
+      const parsed = toAnswers(answers);
+      const chosen =
+        batches.find((batch) => batch.id === answers.batch?.[0]) ??
+        batches.find((batch) => batch.id === profile?.batch_id) ??
+        (batches.length === 1 ? batches[0] : null);
+      setHidden(hiddenLabels({ ...parsed, program: chosen?.program || parsed.program }));
 
     try {
       const supabase = createClient();
@@ -259,7 +323,7 @@ export default function OnboardingPage() {
       const spaces = ["AndersonFall27"];
 
       const { error } = await supabase.rpc("complete_student_onboarding", {
-        p_program: parsed.program,
+        p_program: chosen?.program || parsed.program,
         p_home_country: parsed.country,
         p_visa_type: parsed.visa,
         p_funding: parsed.funding,
@@ -271,13 +335,17 @@ export default function OnboardingPage() {
         p_spaces: spaces,
       });
       if (error) throw error;
+      if (chosen) {
+        const { error: batchError } = await supabase.rpc("set_my_batch", { p_batch_id: chosen.id });
+        if (batchError) throw batchError;
+      }
 
       setTimeout(() => setPhase("ready"), 900);
     } catch (err) {
       toast.error(errorMessage(err));
       setPhase("questions");
     }
-  }, [answers, profile]);
+  }, [answers, batches, profile]);
 
   const next = React.useCallback(() => {
     if (!answers[q.id]?.length) {
@@ -296,7 +364,7 @@ export default function OnboardingPage() {
       const opts = q.options ?? [];
       const n = Number(e.key);
       if (n >= 1 && n <= opts.length) {
-        const label = opts[n - 1].label;
+        const label = opts[n - 1].value ?? opts[n - 1].label;
         setAnswers((a) => ({
           ...a,
           [q.id]: q.multi
@@ -386,7 +454,8 @@ export default function OnboardingPage() {
         {phase === "welcome" && (
           <div className="w-full max-w-[560px] animate-in fade-in-0 slide-in-from-bottom-2 duration-400">
             <div className="text-[12.5px] font-medium text-primary">
-              {profile?.school_name || school.name} · {profile?.intake || school.term}
+              {profile?.school_name || "Your university"}
+              {joinedBatch ? ` · ${joinedBatch.name}` : profile?.intake ? ` · ${profile.intake}` : ""}
             </div>
             <h1 className="mt-3 text-[32px] font-semibold leading-[1.1] tracking-[-0.035em] text-ink sm:text-[40px]">
               Welcome{firstName ? `, ${firstName}` : ""}.
@@ -394,8 +463,9 @@ export default function OnboardingPage() {
               Let&apos;s build your path in.
             </h1>
             <p className="mt-4 max-w-[440px] text-[15px] leading-relaxed text-muted-foreground">
-              Seven quick questions. We hide milestones you don&apos;t need — visa steps for domestic students,
-              loan tasks if you&apos;re self-funded — and keep the rest dated for your start.
+              {joinedBatch
+                ? `You're in ${joinedBatch.name} · ${joinedBatch.program}. Your roadmap uses the dates your university set for this class.`
+                : "A few quick questions. We hide milestones you don't need, and date the rest from your class."}
             </p>
             <ul className="mt-7 space-y-3 text-[13.5px] text-muted-foreground">
               {[
@@ -434,21 +504,26 @@ export default function OnboardingPage() {
                   value={answers.country?.[0]}
                   onChange={(country) => setAnswers((a) => ({ ...a, country: [country] }))}
                 />
+              ) : (q.options ?? []).length === 0 ? (
+                <p className="rounded-xl border bg-white px-4 py-4 text-[13.5px] leading-relaxed text-muted-foreground">
+                  Your university has not added programs yet. They add them from Batches, and those names show up here.
+                </p>
               ) : (
                 (q.options ?? []).map((o, i) => {
-                  const on = answers[q.id]?.includes(o.label);
+                  const choice = o.value ?? o.label;
+                  const on = answers[q.id]?.includes(choice);
                   return (
                     <button
-                      key={o.label}
+                      key={choice}
                       type="button"
                       onClick={() =>
                         setAnswers((a) => ({
                           ...a,
                           [q.id]: q.multi
                             ? on
-                              ? a[q.id].filter((x) => x !== o.label)
-                              : [...(a[q.id] ?? []), o.label]
-                            : [o.label],
+                              ? a[q.id].filter((x) => x !== choice)
+                              : [...(a[q.id] ?? []), choice]
+                            : [choice],
                         }))
                       }
                       className={cn(
@@ -509,8 +584,7 @@ export default function OnboardingPage() {
               Your roadmap is ready{firstName ? `, ${firstName}` : ""}.
             </h1>
             <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
-              Nine stages dated for {school.term}. You&apos;re in the class space — pick Housing, Visa, and Roommates
-              next so the right classmates find you.
+              Your roadmap is dated from {joinedBatch ? joinedBatch.name : "your program"}. Open Community when you want to ask classmates.
             </p>
 
             <div className="mt-7 grid grid-cols-3 gap-2 sm:grid-cols-9">
@@ -543,7 +617,7 @@ export default function OnboardingPage() {
                 <div>
                   <div className="text-[13.5px] font-semibold text-ink">Explore class spaces</div>
                   <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted-foreground">
-                    Join Housing, Roommates, F-1 & Visa, and more when you&apos;re ready — you only see spaces you join.
+                    Join the spaces your class is using when you&apos;re ready — you only see spaces you join.
                   </p>
                 </div>
               </div>

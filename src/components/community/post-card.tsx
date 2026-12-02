@@ -4,28 +4,48 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Bookmark, Lock, MessageCircle, Pin, Route, Share2, BadgeCheck, MapPin, Check } from "lucide-react";
+import { Bookmark, Lock, MessageCircle, Pin, Route, Share2, BadgeCheck, Check } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { initialsAvatar } from "@/lib/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { VotePill } from "@/components/community/vote";
 import { SpaceIcon } from "@/components/community/space-icon";
 import { ContentMenu } from "@/components/community/content-menu";
 import { ShareMenu } from "@/components/community/share-menu";
-import { communities, members, type Member, type Post } from "@/lib/community-data";
+import { communities, members, type Community, type Member, type Post } from "@/lib/community-data";
+import { canModerate, deleteOwnPost, loadViewer, moderatePost, voteOnPoll, type CommunityViewer } from "@/lib/community-live";
 import { milestones } from "@/lib/data";
 
 export const ME = "priya";
 export const MOD_OF = ["Roommates"];
 
-export function CommunityIcon({ id, size = 20 }: { id: string; size?: number }) {
-  const c = communities.find((x) => x.id === id)!;
-  return <SpaceIcon community={c} size={size} />;
+function spaceById(id: string, name?: string): Community {
+  const found = communities.find((item) => item.id === id);
+  if (found) return name ? { ...found, name } : found;
+  const label = name || id;
+  return {
+    id,
+    name: label,
+    title: "",
+    description: "",
+    members: 0,
+    online: 0,
+    color: "#18181B",
+    emoji: label.slice(0, 1) || "C",
+    joined: false,
+    rules: [],
+  };
+}
+
+export function CommunityIcon({ id, size = 20, name }: { id: string; size?: number; name?: string }) {
+  return <SpaceIcon community={spaceById(id, name)} size={size} />;
 }
 
 export function UserAvatar({ member, size = 24, className, compact }: { member: Member; size?: number; className?: string; compact?: boolean }) {
   return (
     <Avatar style={{ width: size, height: size }} className={className}>
+      <AvatarImage src={member.photo || initialsAvatar(member.name || member.initials)} alt="" />
       <AvatarFallback className="font-semibold text-white" style={{ background: member.color, fontSize: size * (compact ? 0.42 : 0.38) }}>
         {compact ? member.initials[0] : member.initials}
       </AvatarFallback>
@@ -54,8 +74,8 @@ export function Flair({ label, color }: { label: string; color: string }) {
   );
 }
 
-export function SpaceChip({ id, className }: { id: string; className?: string }) {
-  const c = communities.find((x) => x.id === id)!;
+export function SpaceChip({ id, name, className }: { id: string; name?: string; className?: string }) {
+  const c = spaceById(id, name);
   return (
     <Link
       href={`/student/community/c/${id}`}
@@ -68,41 +88,10 @@ export function SpaceChip({ id, className }: { id: string; className?: string })
 }
 
 export function MapPreview() {
-  return (
-    <div className="relative mt-4 h-[200px] overflow-hidden rounded-xl border bg-[#f7f7f5]">
-      <svg viewBox="0 0 600 200" className="absolute inset-0 size-full" preserveAspectRatio="xMidYMid slice">
-        <g stroke="#ebebe8" strokeWidth="10" fill="none">
-          <path d="M-20 55 L620 85" />
-          <path d="M-20 150 L620 120" />
-          <path d="M120 -20 L180 220" />
-          <path d="M380 -20 L330 220" />
-        </g>
-        <g stroke="#ffffff" strokeWidth="4" fill="none">
-          <path d="M-20 55 L620 85" />
-          <path d="M-20 150 L620 120" />
-          <path d="M120 -20 L180 220" />
-          <path d="M380 -20 L330 220" />
-        </g>
-        <rect x="200" y="16" width="120" height="46" rx="8" fill="#e3f1e6" />
-        <circle cx="250" cy="100" r="46" fill="#FF4500" fillOpacity=".1" stroke="#FF4500" strokeOpacity=".35" strokeDasharray="4 4" />
-      </svg>
-      {[
-        { x: "41%", y: "48%", l: "Westwood", main: true },
-        { x: "63%", y: "70%", l: "Palms" },
-        { x: "84%", y: "32%", l: "Mid-City" },
-        { x: "13%", y: "72%", l: "Santa Monica" },
-      ].map((p) => (
-        <div key={p.l} className="absolute -translate-x-1/2 -translate-y-full" style={{ left: p.x, top: p.y }}>
-          <div className={cn("flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold shadow-md", p.main ? "bg-ink text-white" : "bg-white text-foreground")}>
-            <MapPin className={cn("size-3", p.main && "text-primary")} /> {p.l}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
+  return null;
 }
 
-export function Poll({ poll }: { poll: NonNullable<Post["poll"]> }) {
+export function Poll({ poll, postId }: { poll: NonNullable<Post["poll"]>; postId?: string }) {
   const [choice, setChoice] = React.useState<number | null>(null);
   const total = poll.total + (choice !== null ? 1 : 0);
   return (
@@ -116,7 +105,13 @@ export function Poll({ poll }: { poll: NonNullable<Post["poll"]> }) {
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
+              if (choice !== null) return;
               setChoice(i);
+              if (!postId) return;
+              void voteOnPoll(postId, i).catch((err) => {
+                setChoice(null);
+                toast.error(err instanceof Error ? err.message : "Could not record that vote");
+              });
             }}
             className={cn(
               "relative flex h-9 w-full items-center overflow-hidden rounded-lg border px-3 text-left text-[13px] transition-colors",
@@ -171,6 +166,10 @@ export function PostCard({
 }) {
   const router = useRouter();
   const [state, setState] = React.useState({ pinned: !!post.pinned, locked: !!post.locked, removed: false, deleted: false, saved: false });
+  const [viewer, setViewer] = React.useState<CommunityViewer | null>(null);
+  React.useEffect(() => {
+    void loadViewer().then(setViewer);
+  }, []);
   const directory = membersOverride ?? members;
   const author =
     directory[post.author] ??
@@ -184,8 +183,8 @@ export function PostCard({
       program: "",
       from: "",
     } satisfies Member);
-  const isOwn = post.author === ME;
-  const isMod = MOD_OF.includes(post.community);
+  const isOwn = viewer ? post.author === viewer.id : post.author === ME;
+  const isMod = viewer ? canModerate(viewer, post.community) : MOD_OF.includes(post.community);
   const ms = post.milestone ? milestones.find((m) => m.id === post.milestone) : undefined;
 
   if (state.deleted) return null;
@@ -194,20 +193,44 @@ export function PostCard({
     pinned: state.pinned,
     locked: state.locked,
     onPin: () => {
-      setState((s) => ({ ...s, pinned: !s.pinned }));
-      toast(state.pinned ? "Post unpinned" : "Post pinned to space");
+      const next = !state.pinned;
+      setState((s) => ({ ...s, pinned: next }));
+      void moderatePost(post.id, { pinned: next }).then(
+        () => toast(next ? "Post pinned to space" : "Post unpinned"),
+        (err) => {
+          setState((s) => ({ ...s, pinned: !next }));
+          toast.error(err instanceof Error ? err.message : "Could not pin the post");
+        },
+      );
     },
     onLock: () => {
-      setState((s) => ({ ...s, locked: !s.locked }));
-      toast(state.locked ? "Replies unlocked" : "Replies locked");
+      const next = !state.locked;
+      setState((s) => ({ ...s, locked: next }));
+      void moderatePost(post.id, { locked: next }).then(
+        () => toast(next ? "Replies locked" : "Replies unlocked"),
+        (err) => {
+          setState((s) => ({ ...s, locked: !next }));
+          toast.error(err instanceof Error ? err.message : "Could not lock replies");
+        },
+      );
     },
     onRemove: () => {
-      setState((s) => ({ ...s, removed: true }));
-      toast("Post removed by moderator");
+      void moderatePost(post.id, { removed: true }).then(
+        () => {
+          setState((s) => ({ ...s, removed: true }));
+          toast("Post removed by moderator");
+        },
+        (err) => toast.error(err instanceof Error ? err.message : "Could not remove the post"),
+      );
     },
     onDelete: () => {
-      setState((s) => ({ ...s, deleted: true }));
-      toast("Post deleted");
+      void deleteOwnPost(post.id).then(
+        () => {
+          setState((s) => ({ ...s, deleted: true }));
+          toast("Post deleted");
+        },
+        (err) => toast.error(err instanceof Error ? err.message : "Could not delete the post"),
+      );
     },
     onEdit: () => router.push(`/student/community/${post.id}?edit=1`),
   };
@@ -251,7 +274,7 @@ export function PostCard({
             </span>
           )}
           <div className="relative z-10">
-            <ContentMenu kind="post" isOwn={isOwn} isMod={isMod} author={author.name} actions={actions} />
+            <ContentMenu kind="post" isOwn={isOwn} isMod={isMod} author={author.name} postId={post.id} authorId={post.author} spaceId={post.community} actions={actions} />
           </div>
         </div>
       </div>
@@ -260,9 +283,10 @@ export function PostCard({
       <p className="mt-1.5 line-clamp-2 text-[13.5px] leading-relaxed text-muted-foreground">{post.body}</p>
 
       {post.image === "map" && <MapPreview />}
+      {post.imageUrl && <img src={post.imageUrl} alt="" className="mt-3 max-h-72 w-full rounded-xl object-cover" />}
       {post.poll && (
         <div className="relative z-10">
-          <Poll poll={post.poll} />
+          <Poll poll={post.poll} postId={post.id} />
         </div>
       )}
 

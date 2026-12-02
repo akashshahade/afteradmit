@@ -17,6 +17,7 @@ import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { FormSheet, type FormSheetConfig, type FormField } from "@/components/shell/form-sheet";
 import { milestones, type Provider } from "@/lib/data";
 import { loadProvidersAdmin, setProviderActive } from "@/lib/admin-live";
+import { createClient } from "@/lib/supabase/client";
 
 function mapProviderRow(row: Record<string, unknown>): Provider {
   const name = String(row.name ?? "");
@@ -44,7 +45,7 @@ function providerFields(p?: Provider): FormField[] {
     { name: "category", label: "Category", type: "select", defaultValue: p?.category ?? "Loan", options: ["Loan", "Housing", "Banking", "Insurance", "Remittance", "Phone", "Travel", "Moving", "Visa"] },
     { name: "tagline", label: "Tagline", defaultValue: p?.tagline, required: true },
     { name: "perk", label: "Student perk", defaultValue: p?.perk, placeholder: "e.g. 0.25% rate discount" },
-    { name: "url", label: "Website", type: "url", defaultValue: p ? `https://${p.id}.example.com` : "", placeholder: "https://" },
+    { name: "url", label: "Website", type: "url", defaultValue: p?.url && p.url !== "#" ? p.url : "", placeholder: "https://" },
     { name: "description", label: "Description", type: "textarea", defaultValue: p?.description },
   ];
 }
@@ -52,16 +53,32 @@ function providerFields(p?: Provider): FormField[] {
 export default function ProvidersPage() {
   const router = useRouter();
   const [form, setForm] = React.useState<FormSheetConfig | null>(null);
+  const [openId, setOpenId] = React.useState<string | null>(null);
   const [q, setQ] = React.useState("");
   const [tab, setTab] = React.useState("all");
-  const [review, setReview] = React.useState(true);
   const [providers, setProviders] = React.useState<Provider[]>([]);
+  const [reviewRows, setReviewRows] = React.useState<{ id: string; name: string; description: string | null; price_label: string | null; partner_name: string | null }[]>([]);
 
-  React.useEffect(() => {
+  const reload = React.useCallback(() => {
     void loadProvidersAdmin()
       .then((rows) => setProviders(rows.map((row) => mapProviderRow(row as Record<string, unknown>))))
       .catch((e) => toast.error(e instanceof Error ? e.message : "Could not load providers"));
+    void createClient()
+      .rpc("list_listings_in_review")
+      .then(({ data }) => setReviewRows((data ?? []) as typeof reviewRows));
   }, []);
+
+  React.useEffect(() => {
+    reload();
+  }, [reload]);
+
+  const saveProvider = async (values: Record<string, string>, id?: string) => {
+    const { error } = await createClient().rpc("upsert_provider_admin", {
+      payload: { id, name: values.name, category: values.category, tagline: values.tagline, perk: values.perk, url: values.url, description: values.description },
+    });
+    if (error) throw new Error(error.message);
+    reload();
+  };
 
   const list = providers.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()) && (tab === "all" || p.category === tab));
 
@@ -82,6 +99,7 @@ export default function ProvidersPage() {
                 success: "Provider added",
                 successDescription: "Draft saved — place it on a milestone to go live.",
                 fields: providerFields(),
+                onSubmit: (values) => saveProvider(values),
               })
             }
           >
@@ -90,21 +108,25 @@ export default function ProvidersPage() {
         }
       />
 
-      {review && (
-        <div className="mt-6 flex flex-col gap-4 rounded-2xl border border-primary/25 bg-primary-soft/50 p-4 sm:flex-row sm:items-center">
-          <span className="flex size-10 items-center justify-center rounded-xl bg-ink text-[12px] font-bold text-white">WC</span>
+      {reviewRows.map((row) => (
+        <div key={row.id} className="mt-6 flex flex-col gap-4 rounded-2xl border border-primary/25 bg-primary-soft/50 p-4 sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 text-[13.5px] font-semibold">
-              Listing awaiting approval <Badge variant="warning" className="gap-1"><Clock /> In review</Badge>
+              {row.name} <Badge variant="warning" className="gap-1"><Clock /> In review</Badge>
             </div>
-            <div className="text-[12.5px] text-muted-foreground">Westwood Commons · “Studio · Levering Ave” · $2,350/mo · requested placement on “Lease signed”</div>
+            <div className="text-[12.5px] text-muted-foreground">{row.partner_name || "Partner"}{row.price_label ? ` · ${row.price_label}` : ""}{row.description ? ` · ${row.description}` : ""}</div>
           </div>
           <Button
             variant="outline"
             size="sm"
             onClick={() => {
-              setReview(false);
-              toast("Listing rejected", { description: "Partner was notified." });
+              void createClient().rpc("set_listing_review", { p_id: row.id, p_status: "rejected" }).then(({ error }) => {
+                if (error) toast.error(error.message);
+                else {
+                  toast("Listing rejected");
+                  reload();
+                }
+              });
             }}
           >
             <X className="size-4" /> Reject
@@ -112,14 +134,19 @@ export default function ProvidersPage() {
           <Button
             size="sm"
             onClick={() => {
-              setReview(false);
-              toast.success("Listing approved", { description: "Now live for UCLA Anderson." });
+              void createClient().rpc("set_listing_review", { p_id: row.id, p_status: "live" }).then(({ error }) => {
+                if (error) toast.error(error.message);
+                else {
+                  toast.success("Listing approved");
+                  reload();
+                }
+              });
             }}
           >
             <Check className="size-4" /> Approve
           </Button>
         </div>
-      )}
+      ))}
 
       <div className="mt-6 overflow-hidden rounded-2xl border bg-white">
         <div className="flex flex-wrap items-center gap-3 border-b px-5 py-3">
@@ -161,7 +188,8 @@ export default function ProvidersPage() {
             {list.map((p) => {
               const placements = milestones.filter((m) => m.providers?.includes(p.id)).length;
               return (
-                <TableRow key={p.id}>
+                <React.Fragment key={p.id}>
+                <TableRow className="cursor-pointer" onClick={() => setOpenId((current) => (current === p.id ? null : p.id))}>
                   <TableCell>
                     <div className="flex items-center gap-3">
                       <span className="flex size-8 items-center justify-center rounded-lg text-[11px] font-bold text-white" style={{ background: p.color }}>
@@ -191,7 +219,7 @@ export default function ProvidersPage() {
                     </div>
                   </TableCell>
                   <TableCell className="font-mono text-[11.5px] text-muted-foreground">ref=aa_{p.id}</TableCell>
-                  <TableCell>
+                  <TableCell onClick={(event) => event.stopPropagation()}>
                     <Switch
                       checked={p.active}
                       onCheckedChange={(v) => {
@@ -207,7 +235,7 @@ export default function ProvidersPage() {
                       }}
                     />
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="text-right" onClick={(event) => event.stopPropagation()}>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="icon-xs" aria-label="Actions">
@@ -217,7 +245,7 @@ export default function ProvidersPage() {
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem
                           onSelect={() =>
-                            setForm({ title: `Edit ${p.name}`, success: "Provider updated", successDescription: p.name, fields: providerFields(p) })
+                            setForm({ title: `Edit ${p.name}`, success: "Provider updated", successDescription: p.name, fields: providerFields(p), onSubmit: (values) => saveProvider(values, p.id) })
                           }
                         >
                           Edit provider
@@ -225,13 +253,54 @@ export default function ProvidersPage() {
                         <DropdownMenuItem onSelect={() => router.push("/admin/roadmap")}>Manage placements</DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => router.push("/admin/leads")}>View leads</DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem variant="destructive" onSelect={() => toast(`${p.name} deactivated`, { description: "Hidden from students until reactivated." })}>
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => {
+                            void setProviderActive(p.id, false)
+                              .then(() => {
+                                setProviders((xs) => xs.map((x) => (x.id === p.id ? { ...x, active: false } : x)));
+                                toast.success(`${p.name} deactivated`);
+                              })
+                              .catch((err) => toast.error(err instanceof Error ? err.message : "Could not deactivate"));
+                          }}
+                        >
                           Deactivate
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>
                 </TableRow>
+                {openId === p.id ? (
+                  <TableRow className="hover:bg-transparent">
+                    <TableCell colSpan={8} className="bg-muted/30 px-5 py-4">
+                      <div className="grid gap-4 sm:grid-cols-4">
+                        <div>
+                          <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Category</div>
+                          <div className="mt-1 text-[13.5px]">{p.category}</div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Placements</div>
+                          <div className="mt-1 text-[13.5px]">{placements} milestones</div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Tracking</div>
+                          <div className="mt-1 font-mono text-[12.5px]">{p.code || `ref=aa_${p.id}`}</div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Status</div>
+                          <div className="mt-1 text-[13.5px]">{p.active ? "Active" : "Inactive"}</div>
+                        </div>
+                      </div>
+                      <p className="mt-3 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">{p.description || p.tagline}</p>
+                      {p.url && p.url !== "#" ? (
+                        <a href={p.url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-[13px] font-medium text-primary hover:underline">
+                          {p.url}
+                        </a>
+                      ) : null}
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+                </React.Fragment>
               );
             })}
           </TableBody>

@@ -1,23 +1,26 @@
 "use client";
 
 import * as React from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, ArrowRight, CheckCircle2, Clock, Eye, EyeOff, ShieldAlert } from "lucide-react";
 
-import { Logo } from "@/components/brand/logo";
-import { ForgotPasswordButton, friendlyAuthError } from "@/components/auth/forgot-password-button";
+import { SignInAccess, friendlyAuthError } from "@/components/auth/forgot-password-button";
 import { AuthPortalLinks, rememberThisDevice } from "@/components/auth/auth-portal-links";
+import { AuthSignInExtra, AuthSignInIntro, AuthSplit } from "@/components/auth/auth-split";
+import { LogoLoader } from "@/components/brand/logo";
+import { AppSelect } from "@/components/ui/app-select";
+import { AuthEmailField, emailProblem } from "@/components/auth/auth-email-field";
 import { PasswordChecklist } from "@/components/auth/password-checklist";
+import { RequestNumber, requestReference } from "@/components/auth/request-number";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createClient } from "@/lib/supabase/client";
 import { isPasswordStrong } from "@/lib/password";
-import type { Profile } from "@/lib/auth-profile";
+import { hasPortalAccess, type Profile } from "@/lib/auth-profile";
 
 const PARTNER_CATEGORIES = [
   "Banking & Forex",
@@ -30,33 +33,8 @@ const PARTNER_CATEGORIES = [
   "Other",
 ];
 
-function PreviewPanel() {
-  return (
-    <div className="relative hidden overflow-hidden bg-ink lg:flex lg:flex-col">
-      <Image src="/login1.avif" alt="Partner workspace" fill loading="eager" sizes="55vw" className="object-cover" />
-      <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/10" />
-      <div className="relative mt-auto px-14 pb-14 xl:px-20">
-        <div className="max-w-[480px]">
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/25 px-3 py-1 text-[12px] font-medium text-white/80 backdrop-blur">
-            <span className="size-1.5 rounded-full bg-primary" />
-            Partner portal
-          </div>
-          <h2 className="mt-5 text-[38px] font-semibold leading-[1.08] tracking-[-0.035em] text-white">
-            Reach admitted students
-            <br />
-            <span className="text-white/55">at the right moment.</span>
-          </h2>
-          <p className="mt-4 text-[15px] leading-relaxed text-white/70">
-            Vetted marketplace partners manage listings, track student leads from roadmap milestones, and pay per verified click.
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 type StatusView =
-  | { kind: "pending"; org: string; email: string }
+  | { kind: "pending"; org: string; email: string; reference?: string | null }
   | { kind: "rejected"; org: string; email: string; reason?: string | null };
 
 function PartnerLoginForm() {
@@ -73,6 +51,7 @@ function PartnerLoginForm() {
   const [lastName, setLastName] = React.useState("");
   const [jobTitle, setJobTitle] = React.useState("");
   const [email, setEmail] = React.useState("");
+  const [emailError, setEmailError] = React.useState<string | null>(null);
   const [password, setPassword] = React.useState("");
   const [agreeTerms, setAgreeTerms] = React.useState(true);
   const [show, setShow] = React.useState(false);
@@ -95,10 +74,13 @@ function PartnerLoginForm() {
 
   const signIn = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim() || !password) {
-      toast.error("Enter your email and password");
+    const problem = emailProblem(email);
+    if (problem || !password) {
+      setEmailError(problem);
+      if (!password && !problem) toast.error("Enter your password");
       return;
     }
+    setEmailError(null);
     setLoading(true);
     try {
       const supabase = createClient();
@@ -113,13 +95,14 @@ function PartnerLoginForm() {
       if (profileError) throw profileError;
       const row = (Array.isArray(profile) ? profile[0] : profile) as Profile | null;
 
-      if (!row || row.role !== "partner") {
+      if (!hasPortalAccess(row, "partner")) {
         await supabase.auth.signOut();
         if (row?.requested_role === "partner" && row.approval_status === "pending") {
           setStatusView({
             kind: "pending",
             org: row.requested_org_name || "your company",
             email: row.email,
+            reference: requestReference(row),
           });
           return;
         }
@@ -135,7 +118,6 @@ function PartnerLoginForm() {
         throw new Error("This account does not have approved partner access.");
       }
 
-      toast.success("Signed in");
       goPartner();
     } catch (err) {
       toast.error(friendlyAuthError(err, "Could not sign in"));
@@ -146,10 +128,13 @@ function PartnerLoginForm() {
 
   const nextStep = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firstName.trim() || !lastName.trim() || !jobTitle.trim() || !email.trim() || !password) {
-      toast.error("Complete all required fields");
+    const problem = emailProblem(email);
+    if (!firstName.trim() || !lastName.trim() || !jobTitle.trim() || problem || !password) {
+      setEmailError(problem);
+      if (!problem) toast.error("Complete all required fields");
       return;
     }
+    setEmailError(null);
     if (!isPasswordStrong(password)) {
       toast.error("Please meet all password requirements");
       return;
@@ -202,7 +187,7 @@ function PartnerLoginForm() {
         ? website.trim()
         : `https://${website.trim()}`;
 
-      const { error: regError } = await supabase.rpc("register_partner", {
+      const { data: registered, error: regError } = await supabase.rpc("register_partner", {
         p_first_name: firstName.trim(),
         p_last_name: lastName.trim(),
         p_org_name: orgName.trim(),
@@ -216,10 +201,16 @@ function PartnerLoginForm() {
         },
       });
       if (regError) throw regError;
+      const registeredRow = (Array.isArray(registered) ? registered[0] : registered) as Profile | null;
 
       await fetch("/api/access-requests/notify", { method: "POST" }).catch(() => {});
       await supabase.auth.signOut();
-      setStatusView({ kind: "pending", org: orgName.trim(), email: email.trim() });
+      setStatusView({
+        kind: "pending",
+        org: orgName.trim(),
+        email: email.trim(),
+        reference: requestReference(registeredRow),
+      });
       toast.success("Partner request submitted for approval");
     } catch (err) {
       toast.error(friendlyAuthError(err, "Could not submit request"));
@@ -229,22 +220,24 @@ function PartnerLoginForm() {
   };
 
   return (
-    <div className="grid min-h-dvh bg-white lg:grid-cols-[1.05fr_minmax(520px,1fr)]">
-      <PreviewPanel />
-      <div className="flex flex-col px-5 py-5 sm:px-10">
-        <div className="flex items-center justify-between">
-          <Link href="/" aria-label="AfterAdmit home" className="rounded-md">
-            <Logo />
-          </Link>
-          <span className="text-[13px] text-muted-foreground">
-            <span className="hidden sm:inline">Student? </span>
-            <Link href="/login" className="font-medium text-foreground hover:text-primary">
-              Student sign in
-            </Link>
-          </span>
-        </div>
-
-        <div className="mx-auto flex w-full max-w-[420px] flex-1 flex-col justify-center py-8">
+    <AuthSplit
+      image="/partner_login.avif"
+      imageAlt="Partner workspace"
+      eyebrow="Partners"
+      headline={
+        <>
+          Reach students
+          <br />
+          <span className="text-white/60">at the right moment.</span>
+        </>
+      }
+      description="List services for admitted students, and follow each lead."
+      headerAction={
+        <Link href="/login" className="font-medium text-foreground hover:text-primary">
+          Student sign in
+        </Link>
+      }
+    >
           {statusView?.kind === "pending" ? (
             <div className="space-y-4 rounded-2xl border p-6">
               <div className="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-3 py-1 text-[12px] font-medium text-primary">
@@ -258,6 +251,7 @@ function PartnerLoginForm() {
                 <span className="font-medium text-foreground">{statusView.org}</span>. Our team vets every
                 marketplace provider before listings go live to students.
               </p>
+              <RequestNumber value={statusView.reference} />
               <div className="space-y-2 rounded-xl bg-muted/50 p-3.5 text-[12.5px] text-muted-foreground">
                 <div className="flex items-start gap-2">
                   <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" />
@@ -312,64 +306,32 @@ function PartnerLoginForm() {
             </div>
           ) : mode === "signin" ? (
             <>
-              <h1 className="text-[24px] font-semibold tracking-[-0.03em] text-ink">Partner sign in</h1>
-              <p className="mt-1 text-[13.5px] text-muted-foreground">
-                Sign in to manage listings, leads, and billing.
-              </p>
+              <AuthSignInIntro title="Partner sign in" subtitle="Sign in to manage listings, leads, and billing." />
 
-              <form className="mt-6 space-y-3.5" onSubmit={signIn}>
-                <div className="space-y-1.5">
-                  <Label htmlFor="email">Work email</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@company.com"
-                    className="h-10"
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <Label htmlFor="password">Password</Label>
-                    <ForgotPasswordButton email={email} portal="partner" />
-                  </div>
-                  <div className="relative">
-                    <Input
-                      id="password"
-                      type={show ? "text" : "password"}
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Your password"
-                      className="h-10 pr-10"
-                      required
-                      minLength={6}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShow((s) => !s)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-subtle hover:text-foreground"
-                      aria-label={show ? "Hide password" : "Show password"}
-                    >
-                      {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                    </button>
-                  </div>
-                </div>
-                <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
-                  <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="size-3.5 rounded border" />
-                  Keep me signed in on this device
-                </label>
-                <Button type="submit" variant="ink" size="lg" className="w-full" disabled={loading}>
-                  {loading ? "Signing in…" : "Sign in"}
-                  {!loading && <ArrowRight className="size-4" />}
-                </Button>
+              <form className="mt-6 space-y-3.5" noValidate onSubmit={signIn}>
+                <AuthEmailField
+                  label="Work email"
+                  value={email}
+                  error={emailError}
+                  placeholder="you@company.com"
+                  onChange={(value) => {
+                    setEmail(value);
+                    if (emailError) setEmailError(null);
+                  }}
+                />
+                <SignInAccess
+                  email={email}
+                  portal="partner"
+                  password={password}
+                  onPasswordChange={setPassword}
+                  remember={remember}
+                  onRememberChange={setRemember}
+                  loading={loading}
+                />
               </form>
 
-              <p className="mt-6 text-center text-[12.5px] text-muted-foreground">
-                Want to list on AfterAdmit?{" "}
+              <AuthSignInExtra>
+                New here?{" "}
                 <button
                   type="button"
                   className="font-medium text-foreground hover:text-primary"
@@ -378,9 +340,9 @@ function PartnerLoginForm() {
                     setStep(1);
                   }}
                 >
-                  Apply as a partner
+                  Apply to list
                 </button>
-              </p>
+              </AuthSignInExtra>
             </>
           ) : (
             <>
@@ -403,7 +365,7 @@ function PartnerLoginForm() {
               </p>
 
               {step === 1 ? (
-                <form className="mt-5 space-y-3.5" onSubmit={nextStep}>
+                <form className="mt-5 space-y-3.5" noValidate onSubmit={nextStep}>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1.5">
                       <Label htmlFor="first">First name</Label>
@@ -425,19 +387,16 @@ function PartnerLoginForm() {
                       required
                     />
                   </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="email">Work email</Label>
-                    <Input
-                      id="email"
-                      type="email"
-                      autoComplete="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@company.com"
-                      className="h-10"
-                      required
-                    />
-                  </div>
+                  <AuthEmailField
+                    label="Work email"
+                    value={email}
+                    error={emailError}
+                    placeholder="you@company.com"
+                    onChange={(value) => {
+                      setEmail(value);
+                      if (emailError) setEmailError(null);
+                    }}
+                  />
                   <div className="space-y-1.5">
                     <Label htmlFor="password">Create password</Label>
                     <div className="relative">
@@ -510,18 +469,12 @@ function PartnerLoginForm() {
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="cat">Primary category</Label>
-                    <select
+                    <AppSelect
                       id="cat"
                       value={category}
-                      onChange={(e) => setCategory(e.target.value)}
-                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-[13.5px] focus:outline-none focus:ring-2 focus:ring-ring"
-                    >
-                      {PARTNER_CATEGORIES.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setCategory}
+                      options={PARTNER_CATEGORIES.map((item) => ({ value: item, label: item }))}
+                    />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="regions">Target countries / campuses</Label>
@@ -572,21 +525,7 @@ function PartnerLoginForm() {
             </>
           )}
           <AuthPortalLinks />
-        </div>
-
-        <div className="flex items-center justify-between text-[12px] text-subtle">
-          <span>© 2026 AfterAdmit, Inc.</span>
-          <div className="flex gap-4">
-            <Link className="hover:text-foreground" href="/legal/privacy">
-              Privacy
-            </Link>
-            <Link className="hover:text-foreground" href="/legal/terms">
-              Terms
-            </Link>
-          </div>
-        </div>
-      </div>
-    </div>
+    </AuthSplit>
   );
 }
 
@@ -594,9 +533,7 @@ export default function PartnerLoginPage() {
   return (
     <React.Suspense
       fallback={
-        <div className="grid min-h-dvh place-items-center bg-white text-[13px] text-muted-foreground">
-          Loading…
-        </div>
+        <LogoLoader fill />
       }
     >
       <PartnerLoginForm />

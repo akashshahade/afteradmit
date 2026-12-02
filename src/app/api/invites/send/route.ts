@@ -15,6 +15,7 @@ type InviteRow = {
   program: string | null;
   intake: string | null;
   expires_at: string | null;
+  code: string | null;
 };
 
 export async function POST(request: NextRequest) {
@@ -57,6 +58,7 @@ export async function POST(request: NextRequest) {
         program: invite.program,
         intake: invite.intake,
         inviteUrl: `${siteUrl}${inviteLinkPath(invite.token)}`,
+        inviteCode: invite.code,
         expiresAt: invite.expires_at,
       });
       const sent = await sendEmail({ to: invite.email, subject, html, text });

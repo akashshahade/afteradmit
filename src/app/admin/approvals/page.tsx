@@ -120,6 +120,11 @@ export default function AdminApprovalsPage() {
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[15.5px] font-semibold">{name}</span>
+                        {d.reference ? (
+                          <Badge variant="outline" className="font-mono tracking-wide">
+                            {d.reference}
+                          </Badge>
+                        ) : null}
                         <Badge variant="outline" className="gap-1">
                           {isUni ? <Building2 className="size-3" /> : <Store className="size-3" />}
                           {isUni ? "University admin" : "Partner"}
@@ -261,6 +266,7 @@ export default function AdminApprovalsPage() {
                     <span className="text-muted-foreground">({req.email})</span>
                   </div>
                   <div className="text-[12.5px] text-muted-foreground">
+                    {req.application_details?.reference ? `${req.application_details.reference} · ` : ""}
                     {req.requested_role === "university_admin" ? "University admin" : "Partner"} ·{" "}
                     {req.school_name || req.requested_org_name || "—"}
                     {req.rejection_reason ? ` · Note: ${req.rejection_reason}` : ""}

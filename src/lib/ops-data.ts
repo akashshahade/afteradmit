@@ -154,6 +154,10 @@ export type Listing = {
   ctr: number;
   perk?: string;
   updated: string;
+  students?: number;
+  description?: string;
+  url?: string;
+  photos?: string[];
 };
 
 export const listings: Listing[] = [

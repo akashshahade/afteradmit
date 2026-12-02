@@ -9,10 +9,7 @@ export async function loadProviders(): Promise<Provider[]> {
     .eq("active", true)
     .order("name");
 
-  if (error || !data?.length) {
-    const { providers } = await import("@/lib/data");
-    return providers.filter((p) => p.active);
-  }
+  if (error || !data?.length) return [];
 
   return data.map((row) => ({
     id: row.id,

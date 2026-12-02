@@ -23,7 +23,7 @@ const content: Record<LegalSlug, { updated: string; intro: string; sections: [st
     ],
   },
   terms: {
-    updated: "May 1, 2027",
+    updated: "November 29, 2026",
     intro: "These terms govern your use of AfterAdmit. By creating an account you agree to them.",
     sections: [
       ["Accounts", "You need a valid university invite to create a student account. Keep your login secure and tell us about any unauthorized use."],
@@ -31,6 +31,7 @@ const content: Record<LegalSlug, { updated: string; intro: string; sections: [st
       ["Community conduct", "Be respectful, don't share others' personal information, and follow each space's guidelines. We may remove content or accounts that break these rules."],
       ["Partners", "Partner services are provided by third parties under their own terms. AfterAdmit is not party to those transactions."],
       ["Changes", "We'll notify you of material changes at least 14 days in advance."],
+      ["Photographs", "Campus and lifestyle photographs on AfterAdmit are from Unsplash and are used under the Unsplash License."],
     ],
   },
   cookies: {
@@ -82,15 +83,22 @@ const content: Record<LegalSlug, { updated: string; intro: string; sections: [st
 };
 
 function linkEmails(text: string) {
-  return text.split(/(info@afteradmit\.com|legal@afteradmit\.com|privacy@afteradmit\.com)/g).map((part, i) =>
-    part.includes("@") ? (
+  return text.split(/(info@afteradmit\.com|legal@afteradmit\.com|privacy@afteradmit\.com|Unsplash)/g).map((part, i) => {
+    if (part === "Unsplash") {
+      return (
+        <a key={i} href="https://unsplash.com" target="_blank" rel="noreferrer" className="font-medium text-foreground underline-offset-4 hover:underline">
+          Unsplash
+        </a>
+      );
+    }
+    return part.includes("@") ? (
       <a key={i} href={`mailto:${part}`} className="font-medium text-foreground underline-offset-4 hover:underline">
         {part}
       </a>
     ) : (
       part
-    ),
-  );
+    );
+  });
 }
 
 export function generateStaticParams() {

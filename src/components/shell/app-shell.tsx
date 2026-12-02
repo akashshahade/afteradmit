@@ -3,12 +3,14 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { motion } from "framer-motion";
 import { Bell, ChevronsUpDown, LogOut, Menu, Search, Settings, CreditCard, UserRound, LifeBuoy, Compass, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { initialsAvatar } from "@/lib/avatar";
 import { Logo, LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DropdownMenu,
@@ -22,7 +24,6 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { CommandPalette } from "@/components/shell/command-palette";
-import { HelpSheet } from "@/components/shell/help-sheet";
 import { DemoTour, requestTour } from "@/components/shell/demo-tour";
 import { createClient } from "@/lib/supabase/client";
 import { hasSupabaseEnv } from "@/lib/supabase/env";
@@ -31,7 +32,7 @@ export type NavIcon = React.ComponentType<{ className?: string; strokeWidth?: nu
 export type NavItem = { label: string; href: string; icon: NavIcon; badge?: string | number; exact?: boolean };
 export type NavSection = { label?: string; items: NavItem[] };
 
-export type ShellUser = { name: string; email: string; initials: string; color?: string; subtitle?: string };
+export type ShellUser = { name: string; email: string; initials: string; color?: string; subtitle?: string; avatarUrl?: string | null };
 
 export type ShellNotification = { id: string; title: string; body: string; time: string; unread: boolean };
 
@@ -188,7 +189,10 @@ function NotificationsButton({ items }: { items: ShellNotification[] }) {
           <div className="text-[13.5px] font-semibold">Notifications</div>
           <button
             className="text-[12px] font-medium text-muted-foreground hover:text-foreground"
-            onClick={() => setList((l) => l.map((n) => ({ ...n, unread: false })))}
+            onClick={() => {
+              setList((l) => l.map((n) => ({ ...n, unread: false })));
+              void import("@/lib/supabase/client").then(({ createClient }) => createClient().rpc("mark_notifications_read"));
+            }}
           >
             Mark all as read
           </button>
@@ -207,9 +211,6 @@ function NotificationsButton({ items }: { items: ShellNotification[] }) {
             </li>
           ))}
         </ul>
-        <div className="border-t px-4 py-2.5 text-center">
-          <button className="text-[12.5px] font-medium text-primary hover:underline">View all activity</button>
-        </div>
       </PopoverContent>
     </Popover>
   );
@@ -218,7 +219,8 @@ function NotificationsButton({ items }: { items: ShellNotification[] }) {
 export function UserMenu({ user, role, profileHref, billingHref, compact }: Pick<AppShellProps, "user" | "role" | "profileHref" | "billingHref"> & { compact?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [helpOpen, setHelpOpen] = React.useState(false);
+  const helpHref =
+    role === "admin" ? "/admin/help" : role === "partner" ? "/partner/help" : role === "university" ? "/university/help" : "/student/help";
 
   const signOut = async () => {
     try {
@@ -245,6 +247,7 @@ export function UserMenu({ user, role, profileHref, billingHref, compact }: Pick
           )}
         >
           <Avatar className="size-8">
+            <AvatarImage src={user.avatarUrl || initialsAvatar(user.name || user.email)} alt="" className="object-cover" />
             <AvatarFallback style={{ backgroundColor: user.color ?? "#18181B" }} className="text-white">
               {user.initials}
             </AvatarFallback>
@@ -279,7 +282,7 @@ export function UserMenu({ user, role, profileHref, billingHref, compact }: Pick
           <Settings /> Settings
           <DropdownMenuShortcut>⌘,</DropdownMenuShortcut>
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => setHelpOpen(true)}>
+        <DropdownMenuItem onSelect={() => router.push(helpHref)}>
           <LifeBuoy /> Help & support
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => requestTour(role, pathname, (href) => router.push(href))}>
@@ -291,7 +294,6 @@ export function UserMenu({ user, role, profileHref, billingHref, compact }: Pick
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-    <HelpSheet open={helpOpen} onOpenChange={setHelpOpen} role={role} />
     </>
   );
 }
@@ -374,7 +376,16 @@ export function AppShell({ role, sections, header, footer, user, notifications, 
             <NotificationsButton items={notifications} />
           </div>
         </header>
-        <main className={cn("flex-1", mobileNav && "pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0")}>{children}</main>
+        <main className={cn("flex-1", mobileNav && "pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0")}>
+          <motion.div
+            key={pathname}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {children}
+          </motion.div>
+        </main>
       </div>
       <DemoTour role={role} />
 

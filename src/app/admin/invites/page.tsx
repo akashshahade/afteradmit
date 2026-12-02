@@ -219,7 +219,7 @@ export default function InvitesPage() {
           last_name,
           program: r.program,
           intake: r.intake,
-          school_name: uni?.name ?? "",
+          school_name: uni?.id ?? "",
           school_short: uni?.short ?? "",
         };
       });
@@ -230,10 +230,21 @@ export default function InvitesPage() {
 
       const created = (Array.isArray(data) ? data : []) as { email: string; token: string }[];
       setCreatedInvites(created);
+      setProgress(80);
+      if (created.length) {
+        const res = await fetch("/api/invites/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tokens: created.map((row) => row.token) }),
+        });
+        const json = (await res.json().catch(() => ({}))) as { error?: string; failed?: number };
+        if (!res.ok) throw new Error(json.error || "Invites were created, but the emails could not be sent");
+        if (json.failed) toast.error(`${json.failed} invite email${json.failed === 1 ? "" : "s"} could not be sent`);
+      }
       setProgress(100);
       setStep("sent");
-      toast.success(`${created.length} invite${created.length === 1 ? "" : "s"} created`, {
-        description: `${uni?.short ?? "School"} · copy links below (email delivery comes later)`,
+      toast.success(`${created.length} invite${created.length === 1 ? "" : "s"} sent`, {
+        description: uni?.short ?? "School",
       });
     } catch (err) {
       setStep("review");
@@ -276,15 +287,6 @@ export default function InvitesPage() {
                 {u.short}
               </SelectItem>
             ))}
-          </SelectContent>
-        </Select>
-        <Select defaultValue="fall-2027">
-          <SelectTrigger size="sm" className="w-[150px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="fall-2027">Fall 2027</SelectItem>
-            <SelectItem value="spring-2028">Spring 2028</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -444,7 +446,7 @@ export default function InvitesPage() {
                 {createdInvites.length} invite{createdInvites.length === 1 ? "" : "s"} ready
               </div>
               <p className="mt-1 max-w-[400px] text-[13.5px] text-muted-foreground">
-                Share each personal link with the student. Email delivery can be wired later — for the pilot, copy links directly.
+                Each student gets an email with their invite code and a link. You can still copy a link if an email does not go through.
               </p>
               {createdInvites[0] && (
                 <p className="mt-4 max-w-[480px] truncate rounded-lg border bg-white px-3 py-2 font-mono text-[11.5px] text-muted-foreground">

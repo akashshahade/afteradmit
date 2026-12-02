@@ -89,7 +89,7 @@ export default function CommunityHome() {
           <div>
             <div className="text-[13.5px] font-semibold text-ink">Explore spaces for your class</div>
             <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-              You&apos;re in the main class feed. Join Housing, Roommates, or Visa when you need them.
+              You&apos;re in the main class feed. Join a space when you want a narrower conversation.
             </p>
           </div>
           <Button asChild size="sm" variant="ink" className="shrink-0 rounded-full">

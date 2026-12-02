@@ -13,6 +13,21 @@ import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { createClient } from "@/lib/supabase/client";
 import type { SchoolSettings } from "@/lib/university-batches";
 import { getSchoolContract } from "@/lib/billing";
+import { AccountCard } from "@/components/account/account-card";
+import { ConnectedAccounts } from "@/components/account/connected-accounts";
+import { DataControls } from "@/components/account/data-controls";
+import { NotificationPrefs } from "@/components/account/notification-prefs";
+import { LiveRequests } from "@/components/support/live-requests";
+import { RoadmapEditor, SchoolTeam } from "@/components/university/school-tools";
+import { uploadCommunityImage } from "@/lib/storage";
+import { cn } from "@/lib/utils";
+
+const UNI_TABS = ["Account", "School", "Notifications", "Billing", "Privacy & data", "Connected accounts", "Support"] as const;
+const UNI_NOTIFICATIONS = [
+  { key: "uni_joins", title: "Student joins", description: "When an admitted student accepts an invite" },
+  { key: "uni_deadlines", title: "Batch deadlines", description: "Reminders before a cohort date you set" },
+  { key: "uni_support", title: "Support replies", description: "When AfterAdmit replies to a request from this account" },
+];
 
 export default function UniversitySettingsPage() {
   const [settings, setSettings] = React.useState<SchoolSettings | null>(null);
@@ -20,6 +35,9 @@ export default function UniversitySettingsPage() {
   const [shortName, setShortName] = React.useState("");
   const [timezone, setTimezone] = React.useState("America/Los_Angeles");
   const [supportEmail, setSupportEmail] = React.useState("");
+  const [phone, setPhone] = React.useState("");
+  const [secondaryEmail, setSecondaryEmail] = React.useState("");
+  const [logoUrl, setLogoUrl] = React.useState("");
   const [contract, setContract] = React.useState<{
     plan_id: string | null;
     seats: number;
@@ -28,6 +46,7 @@ export default function UniversitySettingsPage() {
   } | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
+  const [tab, setTab] = React.useState<(typeof UNI_TABS)[number]>("Account");
 
   React.useEffect(() => {
     void (async () => {
@@ -42,6 +61,9 @@ export default function UniversitySettingsPage() {
           setShortName(row.short_name ?? "");
           setTimezone(row.timezone ?? "America/Los_Angeles");
           setSupportEmail(row.support_email ?? "");
+          setPhone(row.phone ?? "");
+          setSecondaryEmail(row.secondary_email ?? "");
+          setLogoUrl(row.logo_url ?? "");
           try {
             const c = await getSchoolContract();
             setContract(c as typeof contract);
@@ -67,6 +89,9 @@ export default function UniversitySettingsPage() {
           short_name: shortName.trim(),
           timezone: timezone.trim(),
           support_email: supportEmail.trim() || null,
+          phone: phone.trim() || null,
+          secondary_email: secondaryEmail.trim() || null,
+          logo_url: logoUrl.trim() || null,
         },
       });
       if (error) throw error;
@@ -88,7 +113,73 @@ export default function UniversitySettingsPage() {
         description="School-wide display settings. Cohort start dates and deadlines live on Batches."
       />
 
-      <Card className="mt-6">
+      <div className="mt-6 flex gap-1 overflow-x-auto pb-1">
+        {UNI_TABS.map((item) => (
+          <button
+            key={item}
+            type="button"
+            onClick={() => setTab(item)}
+            className={cn(
+              "h-8 shrink-0 rounded-lg px-3 text-[13px] font-medium",
+              tab === item ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60",
+            )}
+          >
+            {item}
+          </button>
+        ))}
+      </div>
+
+      {tab === "Account" && (
+        <div className="mt-4">
+          <AccountCard />
+        </div>
+      )}
+
+      {tab === "Notifications" && (
+        <Card className="mt-4">
+          <CardHeader className="border-b">
+            <CardTitle>Notifications</CardTitle>
+            <CardDescription>Saved on this admin account.</CardDescription>
+          </CardHeader>
+          <CardContent className="pt-5">
+            <NotificationPrefs items={UNI_NOTIFICATIONS} />
+          </CardContent>
+        </Card>
+      )}
+
+      {tab === "Privacy & data" && (
+        <Card className="mt-4">
+          <CardHeader className="border-b">
+            <CardTitle>Your data</CardTitle>
+            <CardDescription>Download this admin profile, or ask AfterAdmit to delete the login.</CardDescription>
+          </CardHeader>
+          <CardContent className="pt-5">
+            <DataControls schoolLabel={fullName || undefined} />
+          </CardContent>
+        </Card>
+      )}
+
+      {tab === "Connected accounts" && (
+        <div className="mt-4">
+          <ConnectedAccounts />
+        </div>
+      )}
+
+      {tab === "Support" && (
+        <Card className="mt-4">
+          <CardHeader className="border-b">
+            <CardTitle>Support requests</CardTitle>
+            <CardDescription>Questions from this university account.</CardDescription>
+          </CardHeader>
+          <CardContent className="pt-2">
+            <LiveRequests />
+          </CardContent>
+        </Card>
+      )}
+
+      {tab === "School" && (
+      <>
+      <Card className="mt-4">
         <CardHeader className="border-b">
           <CardTitle>School profile</CardTitle>
           <CardDescription>
@@ -137,11 +228,86 @@ export default function UniversitySettingsPage() {
               placeholder="admissions@school.edu"
             />
           </div>
-          <div className="flex justify-end">
+          <div className="space-y-2">
+            <Label htmlFor="phone">Phone</Label>
+            <Input id="phone" value={phone} onChange={(e) => setPhone(e.target.value)} disabled={loading} placeholder="+1 310 555 0100" />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="secondary-email">Secondary email</Label>
+            <Input id="secondary-email" type="email" value={secondaryEmail} onChange={(e) => setSecondaryEmail(e.target.value)} disabled={loading} placeholder="office@school.edu" />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="logo">School logo</Label>
+            {logoUrl && <img src={logoUrl} alt="" className="h-8 w-auto" />}
+            <Input
+              id="logo"
+              type="file"
+              accept="image/*"
+              disabled={loading}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (!file) return;
+                void uploadCommunityImage(file).then(setLogoUrl).catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Could not upload the logo"));
+              }}
+            />
+          </div>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              variant="outline"
+              disabled={loading || saving}
+              onClick={() => {
+                void (async () => {
+                  const supabase = createClient();
+                  const { error } = await supabase.rpc("update_school_settings", { payload: { pause: settings?.paused_at ? "false" : "true" } });
+                  if (error) toast.error(error.message);
+                  else {
+                    toast.success(settings?.paused_at ? "School resumed" : "School paused");
+                    setSettings((current) => (current ? { ...current, paused_at: current.paused_at ? null : new Date().toISOString() } : current));
+                  }
+                })();
+              }}
+            >
+              {settings?.paused_at ? "Resume school" : "Pause school"}
+            </Button>
+            <Button
+              variant="outline"
+              className="border-destructive/30 text-destructive"
+              disabled={loading || saving}
+              onClick={() => {
+                void (async () => {
+                  const supabase = createClient();
+                  const { error } = await supabase.rpc("update_school_settings", { payload: { archive: "true" } });
+                  if (error) toast.error(error.message);
+                  else toast.success("School archived");
+                })();
+              }}
+            >
+              Archive school
+            </Button>
             <Button variant="ink" disabled={loading || saving} onClick={() => void save()}>
               {saving ? "Saving…" : "Save settings"}
             </Button>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card className="mt-4">
+        <CardHeader className="border-b">
+          <CardTitle>Another admin</CardTitle>
+          <CardDescription>They get the same university workspace after they accept the email.</CardDescription>
+        </CardHeader>
+        <CardContent className="pt-5">
+          <SchoolTeam />
+        </CardContent>
+      </Card>
+
+      <Card className="mt-4">
+        <CardHeader className="border-b">
+          <CardTitle>Roadmap catalog</CardTitle>
+          <CardDescription>Titles and visibility for your students. Dates still come from the batch.</CardDescription>
+        </CardHeader>
+        <CardContent className="pt-5">
+          <RoadmapEditor />
         </CardContent>
       </Card>
 
@@ -163,13 +329,14 @@ export default function UniversitySettingsPage() {
           </Button>
         </CardContent>
       </Card>
+      </>
+      )}
 
+      {tab === "Billing" && (
       <Card className="mt-4">
         <CardHeader>
           <CardTitle>School contract</CardTitle>
-          <CardDescription>
-            Billing pipeline only — no payment provider connected yet. Seat and plan records live in Supabase.
-          </CardDescription>
+          <CardDescription>The contract is stored here. Paying it opens card checkout when payments are turned on.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-2 text-[13.5px]">
           {loading && <p className="text-muted-foreground">Loading…</p>}
@@ -188,10 +355,33 @@ export default function UniversitySettingsPage() {
                 <span className="text-muted-foreground">Status</span>
                 <span className="font-medium capitalize">{contract.status}</span>
               </div>
+              {contract.plan_id && (
+                <Button
+                  className="mt-3"
+                  size="sm"
+                  onClick={() => {
+                    void fetch("/api/billing/checkout", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ planId: contract.plan_id }),
+                    }).then(async (res) => {
+                      const json = (await res.json()) as { url?: string; error?: string };
+                      if (!res.ok || !json.url) {
+                        toast.error(json.error || "Could not start checkout");
+                        return;
+                      }
+                      window.location.href = json.url;
+                    });
+                  }}
+                >
+                  Pay contract
+                </Button>
+              )}
             </>
           )}
         </CardContent>
       </Card>
+      )}
     </PageContainer>
   );
 }

@@ -38,10 +38,26 @@ import { ActivityRings } from "@/components/charts/activity-rings";
 import { PageContainer } from "@/components/shell/app-shell";
 import { useStudent } from "@/components/student/store";
 import { DueBadge, StatusIcon, statusLabel } from "@/components/student/milestone-bits";
-import { hiddenMilestones, isOverdue, milestones as allMilestones, providerById, stages, student, TODAY, type Milestone } from "@/lib/data";
+import { isOverdue, milestones as allMilestones, stages, TODAY, type Milestone, type Provider } from "@/lib/data";
+import { loadProviders, logMarketplaceClick } from "@/lib/marketplace-live";
+import { answerChips, answersFromProfile, hiddenReason } from "@/lib/student-progress";
+
+function addToGoogleCalendar(milestone: Milestone) {
+  const day = milestone.due.replaceAll("-", "");
+  const next = new Date(`${milestone.due}T12:00:00`);
+  next.setDate(next.getDate() + 1);
+  const end = next.toISOString().slice(0, 10).replaceAll("-", "");
+  const url = new URL("https://calendar.google.com/calendar/render");
+  url.searchParams.set("action", "TEMPLATE");
+  url.searchParams.set("text", milestone.title);
+  url.searchParams.set("dates", `${day}/${end}`);
+  url.searchParams.set("details", milestone.description);
+  window.open(url.toString(), "_blank", "noopener");
+}
 
 function FeedbackPrompt({ milestone }: { milestone: Milestone }) {
   const [vote, setVote] = React.useState<"yes" | "no" | null>(null);
+  const [note, setNote] = React.useState("");
   const [sent, setSent] = React.useState(false);
   if (sent)
     return (
@@ -64,13 +80,26 @@ function FeedbackPrompt({ milestone }: { milestone: Milestone }) {
       </div>
       {vote && (
         <div className="mt-3 space-y-2 animate-in fade-in-0">
-          <Textarea placeholder={vote === "yes" ? "What helped most? (optional)" : "What was missing or confusing? (optional)"} className="min-h-16 text-[13px]" />
+          <Textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder={vote === "yes" ? "What helped most? (optional)" : "What was missing or confusing? (optional)"} className="min-h-16 text-[13px]" />
           <div className="flex justify-end">
             <Button
               size="xs"
               onClick={() => {
-                setSent(true);
-                toast.success("Feedback sent", { description: milestone.title });
+                void (async () => {
+                  const { createClient } = await import("@/lib/supabase/client");
+                  const supabase = createClient();
+                  const { error } = await supabase.rpc("save_milestone_feedback", {
+                    p_milestone_id: milestone.id,
+                    p_helpful: vote === "yes",
+                    p_note: note,
+                  });
+                  if (error) {
+                    toast.error(error.message);
+                    return;
+                  }
+                  setSent(true);
+                  toast.success("Feedback saved", { description: milestone.title });
+                })();
               }}
             >
               Send feedback
@@ -87,14 +116,20 @@ function MilestoneDetail({ milestone, onPrev, onNext }: { milestone: Milestone; 
   const stage = stages[milestone.stage - 1];
   const doneTasks = milestone.tasks.filter((t) => t.done).length;
   const overdue = isOverdue(milestone);
+  const [catalog, setCatalog] = React.useState<Provider[]>([]);
+  React.useEffect(() => {
+    void loadProviders().then(setCatalog);
+  }, []);
+  const listed = (milestone.providers ?? []).map((id) => catalog.find((item) => item.id === id)).filter((item): item is Provider => !!item);
 
-  const openProvider = (id: string) => {
-    const p = providerById(id);
-    window.open(`/go/${p.id}?ref=afteradmit&m=${milestone.id}&s=ucla`, "_blank", "noopener");
-    toast(`Opened ${p.name} in a new tab`, {
-      description: `Lead recorded · ?ref=afteradmit&m=${milestone.id}&s=ucla`,
-      icon: <ArrowUpRight className="size-4 text-primary" />,
-    });
+  const openProvider = (provider: Provider) => {
+    void logMarketplaceClick(provider.id, { milestoneId: milestone.id, source: "roadmap" }).catch(() => undefined);
+    if (!/^https?:\/\//i.test(provider.url)) {
+      toast.error(`${provider.name} has no website on file yet`);
+      return;
+    }
+    window.open(provider.url, "_blank", "noopener");
+    toast(`Opened ${provider.name} in a new tab`);
   };
 
   return (
@@ -132,6 +167,9 @@ function MilestoneDetail({ milestone, onPrev, onNext }: { milestone: Milestone; 
             <Calendar className="size-3.5" /> Due date
           </div>
           <div className={cn("mt-1 text-[13.5px] font-semibold", overdue && "text-destructive")}>{formatDate(milestone.due, { month: "short", day: "numeric", year: "numeric" })}</div>
+          <button type="button" onClick={() => addToGoogleCalendar(milestone)} className="mt-1 text-left text-[11.5px] font-medium text-primary hover:underline">
+            Add to Google Calendar
+          </button>
           <div className="text-[11.5px] text-subtle">{milestone.dueRule}</div>
         </div>
         <div className="bg-white p-3">
@@ -181,19 +219,18 @@ function MilestoneDetail({ milestone, onPrev, onNext }: { milestone: Milestone; 
         </ul>
       </div>
 
-      {milestone.providers && milestone.providers.length > 0 && (
+      {listed.length > 0 && (
         <div className="mt-6">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-subtle">Vetted providers</span>
             <span className="text-[11px] text-subtle">You&apos;ll leave AfterAdmit</span>
           </div>
           <div className="space-y-2">
-            {milestone.providers.map((id) => {
-              const p = providerById(id);
+            {listed.map((p) => {
               return (
                 <button
-                  key={id}
-                  onClick={() => openProvider(id)}
+                  key={p.id}
+                  onClick={() => openProvider(p)}
                   className="group flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-all hover:border-[#d4d4d8] hover:shadow-sm"
                 >
                   <span className="flex size-9 shrink-0 items-center justify-center rounded-lg text-[12px] font-bold text-white" style={{ background: p.color }}>
@@ -225,7 +262,9 @@ function MilestoneDetail({ milestone, onPrev, onNext }: { milestone: Milestone; 
           <Button
             size="xs"
             variant="outline"
-            onClick={() => toast("Opening your email app", { description: milestone.contact.email })}
+            onClick={() => {
+              window.location.href = `mailto:${milestone.contact.email}`;
+            }}
           >
             <Mail className="size-3.5" /> Email office
           </Button>
@@ -277,7 +316,10 @@ function MilestoneDetail({ milestone, onPrev, onNext }: { milestone: Milestone; 
 function RoadmapInner() {
   const router = useRouter();
   const params = useSearchParams();
-  const { milestones, stats } = useStudent();
+  const { milestones, stats, profile } = useStudent();
+  const answers = answersFromProfile(profile ?? {});
+  const chips = answerChips(answers);
+  const hidden = milestones.filter((item) => item.status === "not_applicable");
   const [view, setView] = React.useState<"stages" | "timeline">("stages");
 
   const paramM = params.get("m");
@@ -350,26 +392,30 @@ function RoadmapInner() {
 
       <div className="mt-5 flex flex-wrap items-center gap-2 text-[12.5px]">
         <span className="font-medium text-muted-foreground">Personalized from your answers</span>
-        {[student.profile.visaType + " visa", "Funding includes a loan", "Off-campus housing", "No dependents"].map((c) => (
-          <span key={c} className="rounded-full border px-2.5 py-0.5 font-medium">
-            {c}
+        {chips.map((chip) => (
+          <span key={chip} className="rounded-full border px-2.5 py-0.5 font-medium">
+            {chip}
           </span>
         ))}
         <Popover>
           <PopoverTrigger asChild>
             <button className="flex items-center gap-1 rounded-full px-2 py-0.5 font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
-              <EyeOff className="size-3.5" /> {hiddenMilestones.length} hidden
+              <EyeOff className="size-3.5" /> {hidden.length} hidden
             </button>
           </PopoverTrigger>
           <PopoverContent align="start" className="w-80 p-0">
             <div className="border-b px-4 py-2.5 text-[12.5px] font-semibold">Hidden from your roadmap</div>
             <ul className="divide-y">
-              {hiddenMilestones.map((h) => (
-                <li key={h.title} className="px-4 py-2.5">
-                  <div className="text-[13px] font-medium">{h.title}</div>
-                  <div className="text-[12px] text-muted-foreground">{h.reason}</div>
-                </li>
-              ))}
+              {hidden.length === 0 ? (
+                <li className="px-4 py-3 text-[13px] text-muted-foreground">Nothing is hidden for these answers.</li>
+              ) : (
+                hidden.map((item) => (
+                  <li key={item.id} className="px-4 py-2.5">
+                    <div className="text-[13px] font-medium">{item.title}</div>
+                    <div className="text-[12px] text-muted-foreground">{hiddenReason(item, answers)}</div>
+                  </li>
+                ))
+              )}
             </ul>
           </PopoverContent>
         </Popover>

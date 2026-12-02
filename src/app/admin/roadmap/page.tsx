@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { ChevronDown, Globe, GripVertical, Plus, Filter, Pencil, Send, X, Store, Eye } from "lucide-react";
+import { ChevronDown, Globe, GripVertical, Plus, Filter, Pencil, Send, X, Eye } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { PageContainer, PageHeader } from "@/components/shell/app-shell";
-import { milestones, providerById, stages, type Milestone } from "@/lib/data";
+import { milestones, stages, type Milestone } from "@/lib/data";
 
 const anchors = ["Deposit deadline", "Housing deadline", "Insurance waiver deadline", "Health form deadline", "Orientation", "Program start"];
 
@@ -112,15 +112,15 @@ function EditSheet({ m, onOpenChange }: { m: Milestone | null; onOpenChange: (o:
             <div className="flex-1 space-y-5 overflow-y-auto px-6 py-6">
               <div className="space-y-1.5">
                 <Label>Title</Label>
-                <Input defaultValue={m.title} />
+                <Input id="ms-title" defaultValue={m.title} />
               </div>
               <div className="space-y-1.5">
                 <Label>Description</Label>
-                <Textarea defaultValue={m.description} />
+                <Textarea id="ms-description" defaultValue={m.description} />
               </div>
               <div className="space-y-1.5">
                 <Label>Why it matters</Label>
-                <Textarea defaultValue={m.why} className="min-h-16" />
+                <Textarea id="ms-why" defaultValue={m.why} className="min-h-16" />
               </div>
               <div className="grid grid-cols-[1fr_120px] gap-3">
                 <div className="space-y-1.5">
@@ -172,7 +172,7 @@ function EditSheet({ m, onOpenChange }: { m: Milestone | null; onOpenChange: (o:
                     <div className="text-[13px] font-medium">Active</div>
                     <div className="text-[12px] text-muted-foreground">Universities can still turn it off</div>
                   </div>
-                  <Switch defaultChecked />
+                  <Switch id="ms-enabled" defaultChecked />
                 </div>
               </div>
             </div>
@@ -183,8 +183,21 @@ function EditSheet({ m, onOpenChange }: { m: Milestone | null; onOpenChange: (o:
               <Button
                 variant="ink"
                 onClick={() => {
-                  onOpenChange(false);
-                  toast.success("Milestone saved to master template");
+                  const title = (document.getElementById("ms-title") as HTMLInputElement | null)?.value ?? m.title;
+                  const description = (document.getElementById("ms-description") as HTMLTextAreaElement | null)?.value ?? m.description;
+                  const why = (document.getElementById("ms-why") as HTMLTextAreaElement | null)?.value ?? m.why;
+                  const enabled = (document.getElementById("ms-enabled") as HTMLButtonElement | null)?.getAttribute("data-state") !== "unchecked";
+                  void import("@/lib/supabase/client").then(async ({ createClient }) => {
+                    const { error } = await createClient().rpc("save_catalog_milestone", {
+                      payload: { scope: "platform", milestone_id: m.id, title, description, why, enabled },
+                    });
+                    if (error) {
+                      toast.error(error.message);
+                      return;
+                    }
+                    onOpenChange(false);
+                    toast.success("Milestone saved to the master template");
+                  });
                 }}
               >
                 Save milestone
@@ -212,7 +225,16 @@ export default function TemplatePage() {
             <Button variant="outline" size="sm" onClick={() => window.open("/student/roadmap", "_blank", "noopener")}>
               <Eye className="size-4" /> Preview as student
             </Button>
-            <Button size="sm" onClick={() => toast.success("Update pushed to 3 live universities", { description: "Completed student progress is preserved." })}>
+            <Button
+              size="sm"
+              onClick={() => {
+                void import("@/lib/supabase/client").then(async ({ createClient }) => {
+                  const { data, error } = await createClient().rpc("push_catalog_to_schools");
+                  if (error) toast.error(error.message);
+                  else toast.success("Master template is now the school copy", { description: `${Number(data ?? 0)} school edits cleared. Student progress is unchanged.` });
+                });
+              }}
+            >
               <Send className="size-4" /> Push to universities
             </Button>
           </>
@@ -221,7 +243,7 @@ export default function TemplatePage() {
 
       <div className="mt-5 flex flex-wrap items-center gap-2 text-[12px]">
         <Badge variant="outline">v3.2 · draft</Badge>
-        <span className="text-muted-foreground">Last published May 2, 2027 by Jordan Lee · 2 unpublished changes</span>
+        <span className="text-muted-foreground">Edits stay on the master template until you push them.</span>
       </div>
 
       <div className="mt-6 space-y-3">
@@ -248,7 +270,6 @@ export default function TemplatePage() {
                   <ul className="divide-y">
                     {items.map((m) => (
                       <li key={m.id} className="group flex items-center gap-3 px-5 py-3 hover:bg-[#fcfcfc]">
-                        <GripVertical className="size-4 cursor-grab text-[#d4d4d8] group-hover:text-subtle" />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
                             <span className="truncate text-[13.5px] font-medium">{m.title}</span>
@@ -263,28 +284,14 @@ export default function TemplatePage() {
                             <span>{m.tasks.length} tasks</span>
                             <span className="text-subtle">·</span>
                             <span>{m.dueRule}</span>
-                            {m.providers && (
-                              <>
-                                <span className="text-subtle">·</span>
-                                <span className="flex items-center gap-1">
-                                  <Store className="size-3" /> {m.providers.map((p) => providerById(p).name.split(" ")[0]).join(", ")}
-                                </span>
-                              </>
-                            )}
                           </div>
                         </div>
-                        <Switch defaultChecked onClick={(e) => e.stopPropagation()} />
                         <Button variant="ghost" size="icon-xs" onClick={() => setEditing(m)} aria-label="Edit">
                           <Pencil className="size-3.5" />
                         </Button>
                       </li>
                     ))}
                   </ul>
-                  <div className="border-t px-5 py-2.5">
-                    <Button variant="ghost" size="xs" className="text-muted-foreground">
-                      <Plus className="size-3.5" /> Add milestone
-                    </Button>
-                  </div>
                 </div>
               )}
             </div>

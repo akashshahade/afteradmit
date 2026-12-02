@@ -56,26 +56,56 @@ function matchesTab(status: Listing["status"], tab: ListingTab) {
   return status === TAB_STATUS[tab];
 }
 
+const PLACEMENT_LABELS: Record<string, string> = {
+  m19: "Housing type decided",
+  m20: "Roommates confirmed",
+  m21: "Lease signed",
+  m29: "Arrival plan made",
+  m33: "Moved in",
+};
+
+function placementLabel(value: string) {
+  return PLACEMENT_LABELS[value] ?? value;
+}
+
+function placementId(value: string) {
+  return Object.entries(PLACEMENT_LABELS).find(([, label]) => label === value)?.[0] ?? value;
+}
+
 function partnerListingToListing(row: PartnerListing | Record<string, unknown>): Listing {
   const r = row as PartnerListing;
+  const status =
+    r.review_status === "draft"
+      ? "Draft"
+      : r.review_status === "in_review" || r.review_status === "rejected"
+        ? "In review"
+        : r.review_status === "paused" || !r.active
+          ? "Paused"
+          : "Live";
+  const placements = Array.isArray(r.placements) ? r.placements.map((item) => placementLabel(String(item))) : [];
+  const photos = Array.isArray(r.photos) ? r.photos.map(String) : [];
   return {
     id: String(r.id),
     title: String(r.name ?? "Listing"),
     type: String(r.category ?? "Service"),
-    price: r.perk ?? "—",
-    status: r.active ? "Live" : "Paused",
-    placements: [],
-    schools: ["All schools"],
+    price: r.price_label || "—",
+    status,
+    placements,
+    schools: [`${Number(r.placement_students ?? 0)} students`],
     clicks: Number(r.leads ?? 0),
     ctr: 0,
     perk: r.perk ?? undefined,
     updated: r.updated_at ? formatUpdated(String(r.updated_at)) : "—",
+    students: Number(r.placement_students ?? 0),
+    description: r.description ?? "",
+    url: r.url ?? "",
+    photos,
   };
 }
 
-const placementOptions = ["Housing type decided", "Roommates confirmed", "Lease signed", "Arrival plan made", "Moved in"];
+const placementOptions = Object.values(PLACEMENT_LABELS);
 
-function PhotoPicker() {
+function PhotoPicker({ onFiles }: { onFiles: (files: File[]) => void }) {
   const [photos, setPhotos] = React.useState<string[]>([]);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const created = React.useRef<string[]>([]);
@@ -120,7 +150,7 @@ function PhotoPicker() {
           const urls = files.map((f) => URL.createObjectURL(f));
           created.current.push(...urls);
           setPhotos((p) => [...p, ...urls].slice(0, 8));
-          if (files.length) toast.success(`${files.length} photo${files.length > 1 ? "s" : ""} added`);
+          onFiles(files);
           e.target.value = "";
         }}
       />
@@ -128,11 +158,31 @@ function PhotoPicker() {
   );
 }
 
-function ListingSheet({ open, onOpenChange, listing, onSave }: { open: boolean; onOpenChange: (o: boolean) => void; listing: Listing | null; onSave: (l: Partial<Listing>) => void }) {
+function ListingSheet({ open, onOpenChange, listing, onSave }: { open: boolean; onOpenChange: (o: boolean) => void; listing: Listing | null; onSave: (l: Partial<Listing> & { photoFiles?: File[]; draft?: boolean }) => Promise<void> }) {
   const [title, setTitle] = React.useState(listing?.title ?? "");
+  const [kind, setKind] = React.useState(listing?.type ?? "Shared suite");
+  const [price, setPrice] = React.useState(listing?.price && listing.price !== "—" ? listing.price : "");
+  const [description, setDescription] = React.useState(listing?.description ?? "");
+  const [perk, setPerk] = React.useState(listing?.perk ?? "");
+  const [url, setUrl] = React.useState(listing?.url ?? "");
+  const [placements, setPlacements] = React.useState<string[]>(listing?.placements ?? []);
+  const [saving, setSaving] = React.useState<"review" | "draft" | null>(null);
+  const files = React.useRef<File[]>([]);
+  const typeOptions = Array.from(new Set([kind, "Shared suite", "Studio", "Short stay", "Sublet", "1-bed apartment", "Housing", "Service"].filter(Boolean)));
   const handleOpenChange = (o: boolean) => {
     if (!o) setTitle(listing?.title ?? "");
     onOpenChange(o);
+  };
+  const submit = async (draft: boolean) => {
+    setSaving(draft ? "draft" : "review");
+    try {
+      await onSave({ title, type: kind, price, description, perk, url, placements, photoFiles: files.current, draft });
+      handleOpenChange(false);
+    } catch {
+      /* the parent reports the error */
+    } finally {
+      setSaving(null);
+    }
   };
 
   return (
@@ -150,12 +200,12 @@ function ListingSheet({ open, onOpenChange, listing, onSave }: { open: boolean; 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Type</Label>
-              <Select defaultValue={listing?.type ?? "Shared suite"}>
+              <Select value={kind} onValueChange={setKind}>
                 <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {["Shared suite", "Studio", "Short stay", "Sublet", "1-bed apartment"].map((t) => (
+                  {typeOptions.map((t) => (
                     <SelectItem key={t} value={t}>
                       {t}
                     </SelectItem>
@@ -165,26 +215,26 @@ function ListingSheet({ open, onOpenChange, listing, onSave }: { open: boolean; 
             </div>
             <div className="space-y-1.5">
               <Label>Price</Label>
-              <Input defaultValue={listing?.price ?? ""} placeholder="$1,500 / mo" />
+              <Input value={price} onChange={(e) => setPrice(e.target.value)} placeholder="$1,500 / mo" />
             </div>
           </div>
           <div className="space-y-1.5">
             <Label>Description</Label>
-            <Textarea placeholder="What's included, distance to campus, lease terms…" defaultValue={listing ? "Fully furnished suite, 6-minute walk to campus. Utilities and Wi-Fi included. 12-month lease with August move-in." : ""} className="min-h-24" />
+            <Textarea placeholder="What's included, distance to campus, lease terms…" value={description} onChange={(e) => setDescription(e.target.value)} className="min-h-24" />
           </div>
           <div className="space-y-1.5">
             <Label>Photos</Label>
-            <PhotoPicker />
+            <PhotoPicker onFiles={(next) => { files.current = [...files.current, ...next].slice(0, 8); }} />
           </div>
           <div className="space-y-1.5">
             <Label className="flex items-center gap-1.5">
               <Gift className="size-3.5 text-primary" /> Student perk (optional)
             </Label>
-            <Input defaultValue={listing?.perk ?? ""} placeholder="e.g. No application fee" />
+            <Input value={perk} onChange={(e) => setPerk(e.target.value)} placeholder="e.g. No application fee" />
           </div>
           <div className="space-y-1.5">
             <Label>Destination URL</Label>
-            <Input defaultValue="https://westwoodcommons.com/suites/gayley" />
+            <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" />
             <p className="font-mono text-[11.5px] text-muted-foreground">→ …/gayley?ref=afteradmit&amp;m=&#123;milestone&#125;&amp;s=&#123;school&#125;</p>
           </div>
           <div className="space-y-2">
@@ -194,7 +244,10 @@ function ListingSheet({ open, onOpenChange, listing, onSave }: { open: boolean; 
             <div className="grid grid-cols-2 gap-2">
               {placementOptions.map((p) => (
                 <label key={p} className="flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-[13px] hover:bg-[#fafafa]">
-                  <Checkbox defaultChecked={listing?.placements.includes(p)} /> {p}
+                  <Checkbox
+                    checked={placements.includes(p)}
+                    onCheckedChange={(checked) => setPlacements((current) => (checked ? [...current, p] : current.filter((item) => item !== p)))}
+                  /> {p}
                 </label>
               ))}
             </div>
@@ -202,21 +255,15 @@ function ListingSheet({ open, onOpenChange, listing, onSave }: { open: boolean; 
           </div>
         </div>
         <div className="flex justify-between gap-2 border-t px-6 py-4">
-          <Button variant="ghost" onClick={() => toast("Draft saved")}>
-            Save draft
+          <Button variant="ghost" disabled={!title.trim() || saving !== null} onClick={() => void submit(true)}>
+            {saving === "draft" ? "Saving…" : "Save draft"}
           </Button>
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => handleOpenChange(false)}>
               Cancel
             </Button>
-            <Button
-              disabled={!title.trim()}
-              onClick={() => {
-                onSave({ title });
-                handleOpenChange(false);
-              }}
-            >
-              Submit for review
+            <Button disabled={!title.trim() || saving !== null} onClick={() => void submit(false)}>
+              {saving === "review" ? "Submitting…" : "Submit for review"}
             </Button>
           </div>
         </div>
@@ -371,8 +418,25 @@ function ListingsInner() {
                     ) : null}
                     <DropdownMenuItem
                       onSelect={() => {
-                        setItems((xs) => [...xs, { ...l, id: `ls${Date.now()}`, title: `${l.title} (copy)`, status: "Draft", clicks: 0, ctr: 0, updated: "Just now" }]);
-                        toast("Listing duplicated");
+                        void (async () => {
+                          try {
+                            const saved = await upsertPartnerListing({
+                              name: `${l.title} (copy)`,
+                              category: l.type,
+                              description: l.description,
+                              perk: l.perk,
+                              url: l.url,
+                              price_label: l.price === "—" ? "" : l.price,
+                              placements: l.placements.map(placementId),
+                              photos: l.photos ?? [],
+                              review_status: "draft",
+                            });
+                            setItems((xs) => [partnerListingToListing(saved), ...xs]);
+                            toast.success("Listing duplicated as a draft");
+                          } catch (e) {
+                            toast.error(e instanceof Error ? e.message : "Could not duplicate listing");
+                          }
+                        })();
                       }}
                     >
                       <Copy /> Duplicate
@@ -421,8 +485,8 @@ function ListingsInner() {
                   <div className="tabular text-[14px] font-semibold">{l.ctr}%</div>
                 </div>
                 <div className="p-2.5">
-                  <div className="text-[11px] text-muted-foreground">Schools</div>
-                  <div className="truncate text-[12.5px] font-medium">{l.schools.join(", ")}</div>
+                  <div className="text-[11px] text-muted-foreground">Students</div>
+                  <div className="tabular text-[14px] font-semibold">{l.students ?? 0}</div>
                 </div>
               </div>
               <div className="mt-3 text-[11.5px] text-subtle">Updated {l.updated}</div>
@@ -436,25 +500,37 @@ function ListingsInner() {
         open={sheet}
         onOpenChange={setSheet}
         listing={editing}
-        onSave={({ title }) => {
-          void (async () => {
-            try {
-              const saved = await upsertPartnerListing({
-                id: editing?.id,
-                name: title,
-                category: editing?.type ?? "Housing",
-              });
-              const mapped = partnerListingToListing(saved);
-              if (editing) {
-                update(editing.id, { ...mapped, status: "In review" });
-              } else {
-                setItems((xs) => [{ ...mapped, status: "In review" as const }, ...xs]);
-              }
-              toast.success("Submitted for review", { description: "AfterAdmit will review within 1 business day." });
-            } catch (e) {
-              toast.error(e instanceof Error ? e.message : "Could not save listing");
+        onSave={async ({ title, type, price, description, perk, url, placements, photoFiles, draft }) => {
+          try {
+            const { uploadCommunityImage } = await import("@/lib/storage");
+            const photos = [...(editing?.photos ?? [])];
+            for (const file of photoFiles ?? []) photos.push(await uploadCommunityImage(file));
+            const placementIds = (placements ?? []).map(placementId);
+            const saved = await upsertPartnerListing({
+              id: editing?.id,
+              name: title,
+              category: type || editing?.type || "Housing",
+              description,
+              perk,
+              url,
+              price_label: price,
+              placements: placementIds,
+              photos,
+              review_status: draft ? "draft" : "in_review",
+            });
+            const mapped = partnerListingToListing(saved);
+            if (editing) {
+              update(editing.id, mapped);
+            } else {
+              setItems((xs) => [mapped, ...xs]);
             }
-          })();
+            toast.success(draft ? "Draft saved" : "Submitted for review", {
+              description: draft ? "It stays off the marketplace until you submit it." : "AfterAdmit will review within 1 business day.",
+            });
+          } catch (e) {
+            toast.error(e instanceof Error ? e.message : "Could not save listing");
+            throw e;
+          }
         }}
       />
 

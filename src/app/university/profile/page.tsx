@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { createClient } from "@/lib/supabase/client";
 import { displayName, type Profile } from "@/lib/auth-profile";
+import { SignOutEverywhere } from "@/components/account/sign-out-everywhere";
 
 export default function UniversityProfilePage() {
   const router = useRouter();
@@ -131,6 +132,9 @@ export default function UniversityProfilePage() {
           </div>
         </CardContent>
       </Card>
+      <div className="mt-5">
+        <SignOutEverywhere loginHref="/university/login" />
+      </div>
     </PageContainer>
   );
 }

@@ -1,38 +1,32 @@
 "use client";
 
 import * as React from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { House, Route, MessagesSquare, Mail, Store, Sparkles, PenSquare, LayoutGrid } from "lucide-react";
+import { House, Route, MessagesSquare, Mail, Store, PenSquare, LayoutGrid, LifeBuoy } from "lucide-react";
 
 import { AppShell, type NavIcon, type NavSection } from "@/components/shell/app-shell";
 import { WorkspaceSkeleton } from "@/components/shell/workspace-skeleton";
-import { Button } from "@/components/ui/button";
 import { SpaceIcon } from "@/components/community/space-icon";
+import { Button } from "@/components/ui/button";
 import { StudentStoreProvider, useStudent } from "@/components/student/store";
-import { school, studentNotifications } from "@/lib/data";
-import { communities } from "@/lib/community-data";
+import { StageConfetti } from "@/components/student/stage-confetti";
 import { displayName, initials } from "@/lib/auth-profile";
 import { createClient } from "@/lib/supabase/client";
-
-const communityIcons: Record<string, NavIcon> = Object.fromEntries(
-  communities.map((c) => {
-    const Icon: NavIcon = () => <SpaceIcon community={c} size={18} />;
-    Icon.displayName = `CommunityIcon(${c.id})`;
-    return [c.id, Icon];
-  }),
-);
+import { loadSpaces } from "@/lib/community-live";
+import type { Community } from "@/lib/community-data";
+import { useInbox } from "@/lib/inbox";
 
 function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { ready, profile, stats, programDates } = useStudent();
   const [joinedIds, setJoinedIds] = React.useState<string[]>([]);
-  const [unread, setUnread] = React.useState(0);
+  const [spaces, setSpaces] = React.useState<Community[]>([]);
+  const { items: notifications, unreadMessages } = useInbox();
 
   React.useEffect(() => {
     if (!ready) return;
-    if (profile && !profile.onboarding_completed_at) {
+    if (profile && !profile.all_portals && !profile.onboarding_completed_at) {
       router.replace("/onboarding");
     }
   }, [ready, profile, router]);
@@ -57,15 +51,19 @@ function Shell({ children }: { children: React.ReactNode }) {
         .from("conversation_members")
         .select("conversation_id")
         .eq("user_id", user.id);
-      setUnread(convos?.length ? 0 : 0);
+      void convos;
     })();
   }, [ready]);
+
+  React.useEffect(() => {
+    void loadSpaces().then(setSpaces);
+  }, []);
 
   if (!ready) {
     return <WorkspaceSkeleton label="Loading your student workspace…" />;
   }
 
-  const joined = communities.filter((c) => joinedIds.includes(c.id));
+  const joined = spaces.filter((c) => joinedIds.includes(c.id) || c.joined);
 
   const sections: NavSection[] = [
     {
@@ -73,8 +71,9 @@ function Shell({ children }: { children: React.ReactNode }) {
         { label: "Home", href: "/student", icon: House, exact: true },
         { label: "Roadmap", href: "/student/roadmap", icon: Route, badge: `${stats.done}/${stats.total}` },
         { label: "Community", href: "/student/community", icon: MessagesSquare },
-        { label: "Messages", href: "/student/messages", icon: Mail, badge: unread || undefined },
+        { label: "Messages", href: "/student/messages", icon: Mail, badge: unreadMessages || undefined },
         { label: "Marketplace", href: "/student/marketplace", icon: Store },
+        { label: "Help & support", href: "/student/help", icon: LifeBuoy },
       ],
     },
     {
@@ -83,7 +82,10 @@ function Shell({ children }: { children: React.ReactNode }) {
         ...joined.map((c) => ({
           label: c.name,
           href: `/student/community/c/${c.id}`,
-          icon: communityIcons[c.id],
+          icon: (() => {
+            const Icon: NavIcon = () => <SpaceIcon community={c} size={18} />;
+            return Icon;
+          })(),
         })),
         { label: "Browse all spaces", href: "/student/community/spaces", icon: LayoutGrid },
       ],
@@ -96,28 +98,12 @@ function Shell({ children }: { children: React.ReactNode }) {
 
   const header = (
     <Link href="/student/profile" className="block rounded-xl border p-3 transition-colors hover:bg-[#fcfcfc]">
-      <Image src={school.logo} alt={school.name} width={180} height={34} className="h-[22px] w-auto" />
-      <div className="mt-2 flex items-center justify-between text-[11.5px] text-muted-foreground">
-        <span>{programDates?.program || profile?.program || school.program}</span>
-        <span className="font-medium text-foreground">
-          {programDates?.batch_name || profile?.intake || school.termShort}
-        </span>
+      <div className="truncate text-[13px] font-semibold tracking-tight text-ink">{profile?.school_name || "Your university"}</div>
+      <div className="mt-1 flex items-center justify-between gap-2 text-[11.5px] text-muted-foreground">
+        <span className="truncate">{programDates?.program || profile?.program || "Program not set"}</span>
+        <span className="shrink-0 font-medium text-foreground">{programDates?.batch_name || profile?.intake || "No batch"}</span>
       </div>
     </Link>
-  );
-
-  const footer = (
-    <div className="rounded-xl border bg-white p-3">
-      <div className="flex items-center gap-1.5 text-[12.5px] font-semibold">
-        <Sparkles className="size-3.5 text-primary" /> Concierge · $149/mo
-      </div>
-      <p className="mt-1 text-[11.5px] leading-snug text-muted-foreground">
-        1:1 support on top of the roadmap. Everything else stays included.
-      </p>
-      <Button asChild size="xs" variant="ink" className="mt-2.5 w-full">
-        <Link href="/student/profile?tab=billing">Upgrade</Link>
-      </Button>
-    </div>
   );
 
   return (
@@ -125,22 +111,21 @@ function Shell({ children }: { children: React.ReactNode }) {
       role="student"
       sections={sections}
       header={header}
-      footer={footer}
       user={{
         name,
         email,
         initials: profile ? initials(profile) : "ST",
         color: profile?.avatar_color || "#FF4500",
+        avatarUrl: profile?.avatar_url,
         subtitle: `${profile?.program || "MBA"} · ${home}`,
       }}
-      notifications={studentNotifications}
+      notifications={notifications}
       profileHref="/student/profile"
-      billingHref="/student/profile?tab=billing"
       mobileNav={[
         { label: "Home", href: "/student", icon: House, exact: true },
         { label: "Roadmap", href: "/student/roadmap", icon: Route },
         { label: "Community", href: "/student/community", icon: MessagesSquare },
-        { label: "Messages", href: "/student/messages", icon: Mail, badge: unread || undefined },
+        { label: "Messages", href: "/student/messages", icon: Mail, badge: unreadMessages || undefined },
         { label: "Market", href: "/student/marketplace", icon: Store },
       ]}
       topAction={
@@ -151,6 +136,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         </Button>
       }
     >
+      <StageConfetti />
       {children}
     </AppShell>
   );

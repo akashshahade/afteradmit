@@ -29,7 +29,7 @@ export type FormSheetConfig = {
   submitLabel?: string;
   success: string;
   successDescription?: string;
-  onSubmit?: (values: Record<string, string>) => void;
+  onSubmit?: (values: Record<string, string>) => void | Promise<void>;
 };
 
 export function FormSheet({ config, onClose }: { config: FormSheetConfig | null; onClose: () => void }) {
@@ -41,11 +41,18 @@ export function FormSheet({ config, onClose }: { config: FormSheetConfig | null;
             className="flex h-full min-h-0 flex-col"
             onSubmit={(e) => {
               e.preventDefault();
-              const data = new FormData(e.currentTarget);
+              const form = e.currentTarget;
+              const data = new FormData(form);
               const values = Object.fromEntries(Array.from(data.entries()).map(([k, v]) => [k, String(v)]));
-              config.onSubmit?.(values);
-              toast.success(config.success, config.successDescription ? { description: config.successDescription } : undefined);
-              onClose();
+              void (async () => {
+                try {
+                  await config.onSubmit?.(values);
+                  toast.success(config.success, config.successDescription ? { description: config.successDescription } : undefined);
+                  onClose();
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Could not save");
+                }
+              })();
             }}
           >
             <SheetHeader>

@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { listPartnerLeads } from "@/lib/partner-live";
 import { loadProviders } from "@/lib/marketplace-live";
+import { downloadFile, toCsv } from "@/lib/download";
 
 type PartnerLeadRow = {
   id: string;
@@ -70,7 +71,13 @@ export default function PartnerLeads() {
         title="Leads"
         description="Every click from a student to your site. Billed per lead."
         actions={
-          <Button variant="ink" size="sm" onClick={() => toast.success("Export ready", { description: "leads_export.csv" })}>
+          <Button variant="ink" size="sm" onClick={() => {
+            downloadFile(
+              "leads.csv",
+              toCsv([["Listing", "Milestone", "School", "Source", "When"], ...visible.map((row) => [row.listing, row.milestone, row.school, row.source, row.at])]),
+              "text/csv",
+            );
+          }}>
             <Download className="size-4" /> Export CSV
           </Button>
         }

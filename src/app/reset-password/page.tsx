@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound } from "lucide-react";
 
-import { Logo } from "@/components/brand/logo";
+import { Logo, LogoLoader } from "@/components/brand/logo";
 import { PasswordChecklist } from "@/components/auth/password-checklist";
 import { friendlyAuthError } from "@/components/auth/forgot-password-button";
 import { Button } from "@/components/ui/button";
@@ -219,9 +219,7 @@ export default function ResetPasswordPage() {
   return (
     <React.Suspense
       fallback={
-        <div className="grid min-h-dvh place-items-center bg-white text-[13px] text-muted-foreground">
-          Loading…
-        </div>
+        <LogoLoader fill />
       }
     >
       <ResetPasswordInner />

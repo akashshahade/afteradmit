@@ -10,8 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { VoteInline } from "@/components/community/vote";
 import { ContentMenu } from "@/components/community/content-menu";
-import { ME, RoleBadge, UserAvatar } from "@/components/community/post-card";
-import { members, type Comment } from "@/lib/community-data";
+import { RoleBadge, UserAvatar } from "@/components/community/post-card";
+import { type Comment, type Member } from "@/lib/community-data";
 
 export function CommentComposer({
   onSubmit,
@@ -71,7 +71,35 @@ export function CommentComposer({
   );
 }
 
-function CommentNode({ comment, opId, depth, locked, isMod }: { comment: Comment; opId: string; depth: number; locked?: boolean; isMod?: boolean }) {
+function fallbackMember(id: string): Member {
+  return { id, name: "Classmate", handle: "classmate", initials: "CL", color: "#18181B", program: "", from: "" };
+}
+
+function CommentNode({
+  comment,
+  opId,
+  depth,
+  locked,
+  isMod,
+  memberMap,
+  viewerId,
+  onReply,
+  onEdit,
+  onDelete,
+  onRemove,
+}: {
+  comment: Comment;
+  opId: string;
+  depth: number;
+  locked?: boolean;
+  isMod?: boolean;
+  memberMap?: Record<string, Member>;
+  viewerId?: string | null;
+  onReply?: (parentId: string, body: string) => Promise<Comment | void>;
+  onEdit?: (id: string, body: string) => Promise<void>;
+  onDelete?: (id: string) => Promise<void>;
+  onRemove?: (id: string) => Promise<void>;
+}) {
   const [collapsed, setCollapsed] = React.useState(false);
   const [replying, setReplying] = React.useState(false);
   const [editing, setEditing] = React.useState(false);
@@ -80,8 +108,8 @@ function CommentNode({ comment, opId, depth, locked, isMod }: { comment: Comment
   const [removed, setRemoved] = React.useState(!!comment.removed);
   const [deleted, setDeleted] = React.useState(false);
   const [replies, setReplies] = React.useState<Comment[]>(comment.replies ?? []);
-  const author = members[comment.author];
-  const isOwn = comment.author === ME;
+  const author = (memberMap ?? {})[comment.author] ?? fallbackMember(comment.author);
+  const isOwn = !!viewerId && comment.author === viewerId;
 
   return (
     <div className="relative">
@@ -131,10 +159,17 @@ function CommentNode({ comment, opId, depth, locked, isMod }: { comment: Comment
                     submitLabel="Save"
                     onCancel={() => setEditing(false)}
                     onSubmit={(v) => {
-                      setBody(v);
-                      setEdited(true);
-                      setEditing(false);
-                      toast("Comment updated");
+                      void (async () => {
+                        try {
+                          if (onEdit) await onEdit(comment.id, v);
+                          setBody(v);
+                          setEdited(true);
+                          setEditing(false);
+                          toast("Comment updated");
+                        } catch (err) {
+                          toast.error(err instanceof Error ? err.message : "Could not update the comment");
+                        }
+                      })();
                     }}
                   />
                 </div>
@@ -144,7 +179,7 @@ function CommentNode({ comment, opId, depth, locked, isMod }: { comment: Comment
 
               {!removed && !deleted && !editing && (
                 <div className="-ml-1 mt-1 flex flex-wrap items-center gap-0.5">
-                  <VoteInline initial={comment.votes} />
+                  <VoteInline initial={comment.votes} commentId={comment.id} />
                   <button
                     disabled={locked}
                     onClick={() => setReplying((r) => !r)}
@@ -162,15 +197,31 @@ function CommentNode({ comment, opId, depth, locked, isMod }: { comment: Comment
                     isOwn={isOwn}
                     isMod={isMod && !isOwn}
                     author={author.name}
+                    postId={comment.id}
+                    authorId={comment.author}
                     actions={{
                       onEdit: () => setEditing(true),
                       onDelete: () => {
-                        setDeleted(true);
-                        toast("Comment deleted");
+                        void (async () => {
+                          try {
+                            if (onDelete) await onDelete(comment.id);
+                            setDeleted(true);
+                            toast("Comment deleted");
+                          } catch (err) {
+                            toast.error(err instanceof Error ? err.message : "Could not delete the comment");
+                          }
+                        })();
                       },
                       onRemove: () => {
-                        setRemoved(true);
-                        toast("Comment removed");
+                        void (async () => {
+                          try {
+                            if (onRemove) await onRemove(comment.id);
+                            setRemoved(true);
+                            toast("Comment removed");
+                          } catch (err) {
+                            toast.error(err instanceof Error ? err.message : "Could not remove the comment");
+                          }
+                        })();
                       },
                     }}
                   />
@@ -185,8 +236,19 @@ function CommentNode({ comment, opId, depth, locked, isMod }: { comment: Comment
                     submitLabel="Reply"
                     onCancel={() => setReplying(false)}
                     onSubmit={(v) => {
-                      setReplies((r) => [{ id: `new-${Date.now()}`, author: ME, body: v, time: "just now", votes: 1 }, ...r]);
-                      setReplying(false);
+                      void (async () => {
+                        try {
+                        if (!onReply || !viewerId) {
+                          toast.error("Sign in to reply");
+                          return;
+                        }
+                        const created = await onReply(comment.id, v);
+                          if (created) setReplies((current) => [created, ...current]);
+                          setReplying(false);
+                        } catch (err) {
+                          toast.error(err instanceof Error ? err.message : "Could not reply");
+                        }
+                      })();
                     }}
                   />
                 </div>
@@ -195,7 +257,7 @@ function CommentNode({ comment, opId, depth, locked, isMod }: { comment: Comment
               {replies.length > 0 && (
                 <div className="mt-3 space-y-3">
                   {replies.map((r) => (
-                    <CommentNode key={r.id} comment={r} opId={opId} depth={depth + 1} locked={locked} isMod={isMod} />
+                    <CommentNode key={r.id} comment={r} opId={opId} depth={depth + 1} locked={locked} isMod={isMod} memberMap={memberMap} viewerId={viewerId} onReply={onReply} onEdit={onEdit} onDelete={onDelete} onRemove={onRemove} />
                   ))}
                 </div>
               )}
@@ -207,11 +269,46 @@ function CommentNode({ comment, opId, depth, locked, isMod }: { comment: Comment
   );
 }
 
-export function CommentThread({ comments, opId, locked, isMod }: { comments: Comment[]; opId: string; locked?: boolean; isMod?: boolean }) {
+export function CommentThread({
+  comments,
+  opId,
+  locked,
+  isMod,
+  members: memberMap,
+  viewerId,
+  onReply,
+  onEdit,
+  onDelete,
+  onRemove,
+}: {
+  comments: Comment[];
+  opId: string;
+  locked?: boolean;
+  isMod?: boolean;
+  members?: Record<string, Member>;
+  viewerId?: string | null;
+  onReply?: (parentId: string, body: string) => Promise<Comment | void>;
+  onEdit?: (id: string, body: string) => Promise<void>;
+  onDelete?: (id: string) => Promise<void>;
+  onRemove?: (id: string) => Promise<void>;
+}) {
   return (
     <div className="space-y-4">
       {comments.map((c) => (
-        <CommentNode key={c.id} comment={c} opId={opId} depth={0} locked={locked} isMod={isMod} />
+        <CommentNode
+          key={c.id}
+          comment={c}
+          opId={opId}
+          depth={0}
+          locked={locked}
+          isMod={isMod}
+          memberMap={memberMap}
+          viewerId={viewerId}
+          onReply={onReply}
+          onEdit={onEdit}
+          onDelete={onDelete}
+          onRemove={onRemove}
+        />
       ))}
     </div>
   );

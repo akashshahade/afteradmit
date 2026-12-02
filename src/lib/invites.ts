@@ -16,6 +16,21 @@ export function inviteLinkPath(token: string) {
   return `/invite?token=${encodeURIComponent(token)}`;
 }
 
+/** Accept a pasted code (ABCD-EFGH) or a full invite link. */
+export function normalizeInviteKey(raw: string) {
+  const text = raw.trim();
+  if (!text) return "";
+  try {
+    const url = new URL(text);
+    const token = url.searchParams.get("token")?.trim();
+    if (token) return token;
+  } catch {
+    const match = text.match(/[?&]token=([^&\s]+)/);
+    if (match?.[1]) return decodeURIComponent(match[1]);
+  }
+  return text.replace(/\s+/g, "").toUpperCase();
+}
+
 export function daysUntil(iso: string) {
   const ms = new Date(iso).getTime() - Date.now();
   return Math.max(0, Math.ceil(ms / (1000 * 60 * 60 * 24)));

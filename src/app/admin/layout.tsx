@@ -1,13 +1,12 @@
-"use client";
+import { Suspense } from "react";
 
-import { usePathname } from "next/navigation";
-
-import { AdminShell } from "@/components/admin/admin-shell";
+import { LogoLoader } from "@/components/brand/logo";
+import { AdminFrame } from "./admin-frame";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  if (pathname === "/admin/login") {
-    return children;
-  }
-  return <AdminShell>{children}</AdminShell>;
+  return (
+    <Suspense fallback={<LogoLoader fill />}>
+      <AdminFrame>{children}</AdminFrame>
+    </Suspense>
+  );
 }

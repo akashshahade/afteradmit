@@ -45,6 +45,7 @@ export async function POST(request: Request) {
     requested_role: "university_admin" | "partner" | null;
     requested_org_name: string | null;
     school_name: string | null;
+    application_details?: { reference?: string | null } | null;
   };
 
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin).replace(/\/$/, "");
@@ -59,6 +60,7 @@ export async function POST(request: Request) {
     approved: decision === "approve",
     reason,
     loginUrl,
+    reference: row.application_details?.reference,
   });
 
   const mail = await sendEmail({

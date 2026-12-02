@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { Check, Layers, Pencil, Plus, Star } from "lucide-react";
+import { Check, Layers, Pencil, Plus, Star, X } from "lucide-react";
 
 import { formatDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DateField } from "@/components/ui/date-field";
 import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { createClient } from "@/lib/supabase/client";
+import { batchSaveError, errorText } from "@/lib/error-text";
 import {
   BATCH_STATUS_LABEL,
   type AdmissionBatch,
@@ -34,9 +35,9 @@ type FormState = {
   insurance_waiver_deadline: string;
 };
 
-const emptyForm = (): FormState => ({
+const emptyForm = (program = ""): FormState => ({
   name: "",
-  program: "Full-Time MBA",
+  program,
   status: "open",
   is_active: false,
   program_start: "",
@@ -63,8 +64,12 @@ function fromBatch(b: AdmissionBatch): FormState {
   };
 }
 
+type SchoolProgram = { id: string; name: string };
+
 export default function UniversityBatchesPage() {
   const [batches, setBatches] = React.useState<AdmissionBatch[]>([]);
+  const [programs, setPrograms] = React.useState<SchoolProgram[]>([]);
+  const [programDraft, setProgramDraft] = React.useState("");
   const [loading, setLoading] = React.useState(true);
   const [open, setOpen] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
@@ -74,11 +79,15 @@ export default function UniversityBatchesPage() {
     setLoading(true);
     try {
       const supabase = createClient();
-      const { data, error } = await supabase.rpc("list_school_batches");
+      const [{ data, error }, programsResult] = await Promise.all([
+        supabase.rpc("list_school_batches"),
+        supabase.rpc("list_school_programs"),
+      ]);
       if (error) throw error;
       setBatches((data as AdmissionBatch[]) ?? []);
+      if (!programsResult.error) setPrograms((programsResult.data as SchoolProgram[]) ?? []);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not load batches");
+      toast.error(errorText(e, "Could not load batches"));
     } finally {
       setLoading(false);
     }
@@ -89,13 +98,15 @@ export default function UniversityBatchesPage() {
   }, [load]);
 
   const save = async () => {
-    if (!form.name.trim() || !form.program_start) {
-      toast.error("Name and program start date are required");
+    if (!form.name.trim() || !form.program.trim() || !form.program_start) {
+      toast.error("Name, program, and program start date are required");
       return;
     }
     setSaving(true);
     try {
       const supabase = createClient();
+      const { error: programError } = await supabase.rpc("add_school_program", { p_name: form.program.trim() });
+      if (programError) throw programError;
       const { error } = await supabase.rpc("upsert_admission_batch", {
         payload: {
           id: form.id ?? null,
@@ -114,12 +125,39 @@ export default function UniversityBatchesPage() {
       if (error) throw error;
       toast.success(form.id ? "Batch updated" : "Batch created");
       setOpen(false);
-      setForm(emptyForm());
+      setForm(emptyForm(programs[0]?.name ?? form.program.trim()));
       await load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not save batch");
+      toast.error(batchSaveError(e));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const addProgram = async () => {
+    const name = programDraft.trim();
+    if (!name) return;
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.rpc("add_school_program", { p_name: name });
+      if (error) throw error;
+      setProgramDraft("");
+      toast.success("Program added");
+      await load();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not add program");
+    }
+  };
+
+  const removeProgram = async (id: string) => {
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.rpc("remove_school_program", { p_id: id });
+      if (error) throw error;
+      toast.success("Program removed");
+      await load();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not remove program");
     }
   };
 
@@ -146,7 +184,7 @@ export default function UniversityBatchesPage() {
             size="sm"
             variant="ink"
             onClick={() => {
-              setForm(emptyForm());
+              setForm(emptyForm(programs[0]?.name ?? ""));
               setOpen(true);
             }}
           >
@@ -155,13 +193,59 @@ export default function UniversityBatchesPage() {
         }
       />
 
+      <Card className="mt-6">
+        <CardHeader className="border-b">
+          <CardTitle>Programs</CardTitle>
+          <CardDescription>
+            Add every program this university offers. Students choose from this list when they join, and each batch uses one of these names.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3 p-6">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              value={programDraft}
+              onChange={(event) => setProgramDraft(event.target.value)}
+              placeholder="Master of Engineering"
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  void addProgram();
+                }
+              }}
+            />
+            <Button variant="ink" onClick={() => void addProgram()} disabled={!programDraft.trim()}>
+              <Plus className="size-4" /> Add program
+            </Button>
+          </div>
+          {programs.length === 0 ? (
+            <p className="text-[13px] text-muted-foreground">No programs yet. Students will not see a program list until you add one.</p>
+          ) : (
+            <ul className="divide-y rounded-xl border">
+              {programs.map((program) => (
+                <li key={program.id} className="flex items-center justify-between gap-3 px-3 py-2 text-[13.5px]">
+                  <span>{program.name}</span>
+                  <button
+                    type="button"
+                    className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    aria-label={`Remove ${program.name}`}
+                    onClick={() => void removeProgram(program.id)}
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
       <div className="mt-6 grid gap-4">
         {loading && (
           <Card>
             <CardContent className="py-10 text-center text-[13px] text-muted-foreground">Loading batches…</CardContent>
           </Card>
         )}
-        {!loading && batches.length === 0 && (
+        {!loading && batches.length === 0 && !open && (
           <Card>
             <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
               <Layers className="size-8 text-muted-foreground" />
@@ -172,7 +256,7 @@ export default function UniversityBatchesPage() {
               <Button
                 variant="ink"
                 onClick={() => {
-                  setForm(emptyForm());
+                  setForm(emptyForm(programs[0]?.name ?? ""));
                   setOpen(true);
                 }}
               >
@@ -269,11 +353,30 @@ export default function UniversityBatchesPage() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="batch-program">Program</Label>
-              <Input
-                id="batch-program"
-                value={form.program}
-                onChange={(e) => setForm((f) => ({ ...f, program: e.target.value }))}
-              />
+              {programs.length > 0 ? (
+                <Select value={form.program} onValueChange={(value) => setForm((f) => ({ ...f, program: value }))}>
+                  <SelectTrigger id="batch-program">
+                    <SelectValue placeholder="Choose a program" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(form.program && !programs.some((program) => program.name === form.program)
+                      ? [form.program, ...programs.map((program) => program.name)]
+                      : programs.map((program) => program.name)
+                    ).map((name) => (
+                      <SelectItem key={name} value={name}>
+                        {name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  id="batch-program"
+                  value={form.program}
+                  placeholder="Add a program above, or type one here"
+                  onChange={(e) => setForm((f) => ({ ...f, program: e.target.value }))}
+                />
+              )}
             </div>
             <div className="space-y-2">
               <Label>Status</Label>

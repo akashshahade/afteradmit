@@ -14,6 +14,7 @@ import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { requestTour } from "@/components/shell/demo-tour";
 import { KpiCard } from "@/components/charts/chart-bits";
 import { createClient } from "@/lib/supabase/client";
+import { DismissButton, useWelcomeBanner, WelcomeBanner } from "@/components/shell/workspace-welcome";
 import { inviteLinkPath } from "@/lib/invites";
 import { shareInviteLink } from "@/lib/share";
 import { cn, formatDate } from "@/lib/utils";
@@ -52,7 +53,7 @@ const statusClass: Record<string, string> = {
 export default function UniversityOverviewPage() {
   const pathname = usePathname();
   const router = useRouter();
-  const [welcome, setWelcome] = React.useState(false);
+  const welcome = useWelcomeBanner("aa-uni-welcome-v6");
   const [rows, setRows] = React.useState<InviteRow[]>([]);
   const [batches, setBatches] = React.useState<AdmissionBatch[]>([]);
   const [batchId, setBatchId] = React.useState<string>("all");
@@ -85,7 +86,16 @@ export default function UniversityOverviewPage() {
       }
       setProgressByEmail(map);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not load invites");
+      const message =
+        err instanceof Error
+          ? err.message
+          : err && typeof err === "object" && "message" in err
+            ? String((err as { message: unknown }).message)
+            : "";
+      setRows([]);
+      if (message && !/not authorized|not authenticated|could not choose the best candidate/i.test(message)) {
+        toast.error(message);
+      }
     } finally {
       setLoading(false);
     }
@@ -100,12 +110,10 @@ export default function UniversityOverviewPage() {
   }, [load]);
 
   React.useEffect(() => {
-    if (localStorage.getItem("aa-uni-welcomed")) return;
-    localStorage.setItem("aa-uni-welcomed", "1");
-    setWelcome(true);
+    if (!welcome.open) return;
     const timer = window.setTimeout(() => requestTour("university", pathname, router.push), 700);
     return () => window.clearTimeout(timer);
-  }, [pathname, router]);
+  }, [pathname, router, welcome.open]);
 
   const selectedBatch = batches.find((b) => b.id === batchId);
   const invited = rows.length;
@@ -179,26 +187,27 @@ export default function UniversityOverviewPage() {
         }
       />
 
-      {welcome && (
-        <Card className="mt-6 overflow-hidden">
-          <CardContent className="relative p-5 sm:p-6">
-            <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-primary">Welcome to your workspace</div>
-            <h2 className="mt-2 text-[20px] font-semibold tracking-[-0.03em]">Your university is live. Start with three things.</h2>
-            <ol className="mt-3 space-y-1.5 text-[13.5px] text-muted-foreground">
-              <li>1. Create a batch with the program start date.</li>
-              <li>2. Invite your admitted students — they join from the email, no AfterAdmit approval needed.</li>
-              <li>3. Watch who has joined from this overview.</li>
-            </ol>
-            <div className="mt-4 flex flex-wrap gap-2">
+      {welcome.open && (
+        <WelcomeBanner
+          eyebrow="Welcome to your workspace"
+          title="Your university is live. Start with three things."
+          lines={[
+            "Add the programs you offer, then create a batch with the start date.",
+            "Invite your admitted students — they join from the email, no AfterAdmit approval needed.",
+            "Watch who has joined from this overview.",
+          ]}
+          onClose={welcome.close}
+          image="/university-login.webp"
+          imageAlt="University campus"
+          action={
+            <>
               <Button asChild size="sm" variant="ink">
                 <Link href="/university/batches">Create a batch</Link>
               </Button>
-              <Button size="sm" variant="outline" onClick={() => setWelcome(false)}>
-                Got it
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+              <DismissButton onClick={welcome.close} />
+            </>
+          }
+        />
       )}
 
       <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-5" data-tour="kpis">

@@ -28,7 +28,9 @@ function ContactFormInner() {
   const params = useSearchParams();
   const initial = topics.some((t) => t.id === params.get("topic")) ? (params.get("topic") as TopicId) : "university";
   const [topicId, setTopicId] = React.useState<TopicId>(initial);
-  const [sentTo, setSentTo] = React.useState<string | null>(null);
+  const [sentTo, setSentTo] = React.useState<{ name: string; email: string; reference: string } | null>(null);
+  const [sending, setSending] = React.useState(false);
+  const [size, setSize] = React.useState("100-500");
   const topic = topics.find((t) => t.id === topicId)!;
 
   if (sentTo) {
@@ -37,8 +39,10 @@ function ContactFormInner() {
         <span className="flex size-12 items-center justify-center rounded-full bg-primary text-white">
           <Check className="size-5" strokeWidth={3} />
         </span>
-        <h2 className="mt-5 text-[24px] font-semibold tracking-[-0.03em] text-ink">Thanks, {sentTo}.</h2>
-        <p className="mt-2 max-w-[340px] text-[15px] leading-relaxed text-muted-foreground">We&apos;ve got your message and will reply within one business day.</p>
+        <h2 className="mt-5 text-[24px] font-semibold tracking-[-0.03em] text-ink">Thanks, {sentTo.name}.</h2>
+        <p className="mt-2 max-w-[380px] text-[15px] leading-relaxed text-muted-foreground">
+          Your enquiry number is <span className="font-semibold text-ink">{sentTo.reference}</span>. A confirmation is on its way to {sentTo.email}. Our team will connect with you shortly.
+        </p>
         <Button variant="outline" className="mt-7 rounded-full px-5" onClick={() => setSentTo(null)}>
           Send another message
         </Button>
@@ -49,11 +53,38 @@ function ContactFormInner() {
   return (
     <form
       className="rounded-[24px] border bg-white p-5 sm:p-8"
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        const name = String(new FormData(e.currentTarget).get("name") ?? "").trim().split(" ")[0];
-        setSentTo(name || "there");
-        toast.success("Message sent", { description: "We'll reply within one business day." });
+        const data = new FormData(e.currentTarget);
+        const name = String(data.get("name") ?? "").trim();
+        const email = String(data.get("email") ?? "").trim();
+        const organization = String(data.get("org") ?? "").trim();
+        const message = String(data.get("message") ?? "").trim();
+        const sizeLabel = { "lt-100": "Under 100", "100-500": "100 – 500", "500-1000": "500 – 1,000", "gt-1000": "1,000+" }[size] ?? size;
+        const detail = topicId === "university" ? sizeLabel : String(data.get("role") ?? "").trim();
+        if (!email.includes("@")) {
+          toast.error("Enter an email with an @");
+          return;
+        }
+        void (async () => {
+          setSending(true);
+          try {
+            const res = await fetch("/api/contact", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ topic: topicId, name, email, organization, detail, message }),
+            });
+            const payload = (await res.json().catch(() => ({}))) as { error?: string; reference?: string };
+            if (!res.ok) throw new Error(payload.error || "Could not send your message");
+            setSentTo({ name: name.split(" ")[0] || "there", email, reference: payload.reference || "—" });
+            toast.success("Message sent", { description: payload.reference ? `Enquiry ${payload.reference}. Our team will connect with you shortly.` : "Our team will connect with you shortly." });
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Could not send your message");
+          } finally {
+            setSending(false);
+          }
+        })();
       }}
     >
       <fieldset>
@@ -96,7 +127,7 @@ function ContactFormInner() {
         {topicId === "university" ? (
           <div className="space-y-2">
             <Label htmlFor="size">Incoming class size</Label>
-            <Select name="size" defaultValue="100-500">
+            <Select value={size} onValueChange={setSize}>
               <SelectTrigger id="size" className={cn(field, "w-full")}>
                 <SelectValue />
               </SelectTrigger>
@@ -138,8 +169,8 @@ function ContactFormInner() {
           </Link>
           .
         </p>
-        <Button type="submit" variant="ink" size="xl" className="h-12 w-full rounded-full px-6 sm:w-auto">
-          {topicId === "university" ? "Request a demo" : "Send message"} <ArrowRight className="size-4" />
+        <Button type="submit" variant="ink" size="xl" className="h-12 w-full rounded-full px-6 sm:w-auto" disabled={sending}>
+          {sending ? "Sending…" : topicId === "university" ? "Request a demo" : "Send message"} <ArrowRight className="size-4" />
         </Button>
       </div>
     </form>

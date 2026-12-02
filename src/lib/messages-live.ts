@@ -17,6 +17,7 @@ export type LiveMessage = {
   sender_id: string;
   body: string;
   created_at: string;
+  read_at?: string | null;
 };
 
 export type LiveConversation = {
@@ -98,7 +99,7 @@ export async function loadConversations(userId: string): Promise<LiveConversatio
 
   const { data: messages } = await supabase
     .from("direct_messages")
-    .select("id, conversation_id, sender_id, body, created_at")
+    .select("id, conversation_id, sender_id, body, created_at, read_at")
     .in("conversation_id", ids)
     .order("created_at", { ascending: true });
 
@@ -122,7 +123,7 @@ export async function loadConversations(userId: string): Promise<LiveConversatio
       last: lastMsg?.body ?? "Say hello",
       time: lastMsg ? relativeTime(lastMsg.created_at) : "",
       messages: msgs,
-      unread: 0,
+      unread: msgs.filter((message) => message.sender_id !== userId && !message.read_at).length,
     });
   }
 
@@ -139,6 +140,11 @@ export async function startConversation(otherUserId: string) {
   const { data, error } = await supabase.rpc("get_or_create_dm", { other_user_id: otherUserId });
   if (error) throw error;
   return data as string;
+}
+
+export async function markConversationRead(conversationId: string) {
+  const supabase = createClient();
+  await supabase.rpc("mark_conversation_read", { p_conversation_id: conversationId });
 }
 
 export async function sendDirectMessage(conversationId: string, body: string) {

@@ -9,18 +9,22 @@ import {
   Route,
   Store,
   MousePointerClick,
+  BarChart3,
   MessageSquareQuote,
   ShieldCheck,
   Settings,
+  LifeBuoy,
   UserPlus,
   Inbox,
   UserCheck,
+  MessagesSquare,
 } from "lucide-react";
 
 import { AppShell, type NavSection, type ShellNotification } from "@/components/shell/app-shell";
 import { WorkspaceSkeleton } from "@/components/shell/workspace-skeleton";
 import { createClient } from "@/lib/supabase/client";
-import { displayName, initials, type Profile } from "@/lib/auth-profile";
+import { displayName, hasPortalAccess, initials, type Profile } from "@/lib/auth-profile";
+import { PROFILE_EVENT, type ProfileSyncDetail } from "@/lib/profile-sync";
 import { loadAccessRequests, type AdminAccessRequest } from "@/lib/admin-live";
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
@@ -37,7 +41,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         const { data, error } = await supabase.rpc("get_my_profile");
         if (error) throw error;
         const row = (Array.isArray(data) ? data[0] : data) as Profile | null;
-        if (!row || row.role !== "admin") {
+        if (!hasPortalAccess(row, "admin")) {
           await supabase.auth.signOut();
           toast.error("Admin access required");
           router.replace("/login");
@@ -52,6 +56,24 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       }
     })();
   }, [router]);
+
+  React.useEffect(() => {
+    const onProfile = (event: Event) => {
+      const detail = (event as CustomEvent<ProfileSyncDetail>).detail;
+      setProfile((current) =>
+        current
+          ? {
+              ...current,
+              avatar_url: detail.avatarUrl === undefined ? current.avatar_url : detail.avatarUrl,
+              first_name: detail.firstName ?? current.first_name,
+              last_name: detail.lastName ?? current.last_name,
+            }
+          : current,
+      );
+    };
+    window.addEventListener(PROFILE_EVENT, onProfile);
+    return () => window.removeEventListener(PROFILE_EVENT, onProfile);
+  }, []);
 
   React.useEffect(() => {
     if (!profile) return;
@@ -96,15 +118,20 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     {
       label: "Insights",
       items: [
+        { label: "Analytics", href: "/admin/analytics", icon: BarChart3 },
         { label: "Leads", href: "/admin/leads", icon: MousePointerClick },
         { label: "Feedback", href: "/admin/feedback", icon: MessageSquareQuote },
         { label: "Moderation", href: "/admin/community", icon: ShieldCheck },
+        { label: "Demo requests", href: "/admin/inquiries", icon: MessagesSquare },
         { label: "Support", href: "/admin/support", icon: Inbox },
       ],
     },
     {
       label: "Workspace",
-      items: [{ label: "Settings", href: "/admin/settings", icon: Settings }],
+      items: [
+        { label: "Settings", href: "/admin/settings", icon: Settings },
+        { label: "Help & support", href: "/admin/help", icon: LifeBuoy },
+      ],
     },
   ];
 
@@ -146,6 +173,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         email: profile.email,
         initials: initials(profile),
         color: "#18181B",
+        avatarUrl: profile.avatar_url,
         subtitle: "AfterAdmit Admin",
       }}
       notifications={notifications}

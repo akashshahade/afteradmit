@@ -25,6 +25,11 @@ export type SchoolSettings = {
   short_name: string;
   timezone: string;
   support_email: string | null;
+  phone?: string | null;
+  secondary_email?: string | null;
+  logo_url?: string | null;
+  paused_at?: string | null;
+  archived_at?: string | null;
   updated_at?: string;
 };
 

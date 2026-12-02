@@ -9,6 +9,9 @@ import { ArrowLeft, Check, Lock, Plus, Search } from "lucide-react";
 import { cn, compactNumber } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SpaceIcon } from "@/components/community/space-icon";
 import type { Community } from "@/lib/community-data";
 import { loadSpaces } from "@/lib/community-live";
@@ -57,7 +60,7 @@ function SpaceCard({ c, joined, onToggle }: { c: Community; joined: boolean; onT
         </div>
         <div className="mt-3 flex items-center gap-2">
           <h3 className="truncate text-[16px] font-semibold tracking-[-0.015em] text-ink">{c.name}</h3>
-          {c.id === "AndersonFall27" && (
+          {c.restricted && (
             <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground">
               <Lock className="size-3" /> Anderson only
             </span>
@@ -80,6 +83,8 @@ export default function SpacesDirectory() {
   const [spaces, setSpaces] = React.useState<Community[]>([]);
   const [joined, setJoined] = React.useState<Record<string, boolean>>({});
   const [q, setQ] = React.useState("");
+  const [suggestOpen, setSuggestOpen] = React.useState(false);
+  const [suggesting, setSuggesting] = React.useState(false);
 
   React.useEffect(() => {
     void (async () => {
@@ -173,7 +178,7 @@ export default function SpacesDirectory() {
           ))}
           <button
             type="button"
-            onClick={() => toast.success("Request sent", { description: "Moderators review new space ideas within 2 days." })}
+            onClick={() => setSuggestOpen(true)}
             className={cn(
               "flex min-h-[220px] flex-col items-center justify-center rounded-[20px] border border-dashed p-6 text-center transition-colors hover:border-ink/25 hover:bg-[#FCFCFC]",
             )}
@@ -186,6 +191,58 @@ export default function SpacesDirectory() {
           </button>
         </div>
       </section>
+
+      <Dialog open={suggestOpen} onOpenChange={setSuggestOpen}>
+        <DialogContent className="sm:max-w-[460px]">
+          <DialogHeader>
+            <DialogTitle>Suggest a space</DialogTitle>
+            <DialogDescription>Tell moderators what the group is for. They review it before it appears.</DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const data = new FormData(event.currentTarget);
+              const name = String(data.get("name") ?? "").trim();
+              const about = String(data.get("about") ?? "").trim();
+              void (async () => {
+                setSuggesting(true);
+                try {
+                  const supabase = createClient();
+                  const { error } = await supabase.rpc("create_my_request", {
+                    p_subject: `Space idea: ${name}`,
+                    p_body: about,
+                  });
+                  if (error) throw error;
+                  setSuggestOpen(false);
+                  toast.success("Suggestion sent", { description: "It is in your support requests." });
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Could not send the suggestion");
+                } finally {
+                  setSuggesting(false);
+                }
+              })();
+            }}
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor="space-name">Space name</Label>
+              <Input id="space-name" name="name" required maxLength={80} placeholder="Fall admits from India" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="space-about">Who is it for?</Label>
+              <Textarea id="space-about" name="about" required rows={4} maxLength={1000} placeholder="Admitted students comparing housing in Westwood." />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setSuggestOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="ink" disabled={suggesting}>
+                {suggesting ? "Sending…" : "Send suggestion"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

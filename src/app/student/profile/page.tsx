@@ -48,29 +48,33 @@ import {
 import { PageContainer } from "@/components/shell/app-shell";
 import { FormSheet, type FormSheetConfig } from "@/components/shell/form-sheet";
 import { downloadFile } from "@/lib/download";
-import { MyRequests } from "@/components/support/my-requests";
-import { school, student } from "@/lib/data";
+import { LiveRequests } from "@/components/support/live-requests";
+import { COUNTRIES } from "@/lib/countries";
 import { useStudent } from "@/components/student/store";
 import { createClient } from "@/lib/supabase/client";
 import { displayName, initials } from "@/lib/auth-profile";
+import { initialsAvatar } from "@/lib/avatar";
 import { uploadAvatar } from "@/lib/storage";
+import { HandleField } from "@/components/account/handle-field";
+import { ConnectedAccounts } from "@/components/account/connected-accounts";
+import { NotificationPrefs } from "@/components/account/notification-prefs";
+import { DataControls } from "@/components/account/data-controls";
+import { SignOutEverywhere } from "@/components/account/sign-out-everywhere";
+import { publishProfile } from "@/lib/profile-sync";
 import {
   formatMoney,
   getMySubscription,
   listMyInvoices,
   listPlans,
-  requestCheckout,
   type BillingInvoice,
   type BillingPlan,
   type BillingSubscription,
 } from "@/lib/billing";
 import {
-  applyOnboardingRules,
-  blankCatalog,
+  reconcileOnboarding,
   progressPayload,
   type OnboardingAnswers,
 } from "@/lib/student-progress";
-import { COUNTRIES } from "@/lib/countries";
 
 const tabs = [
   { k: "profile", l: "Profile", i: UserRound },
@@ -169,6 +173,7 @@ function ProfileTab() {
         })
         .eq("id", profile.id);
       if (error) throw error;
+      publishProfile({ firstName: firstName.trim(), lastName: lastName.trim() });
       await refresh();
       toast.success("Profile saved");
     } catch (e) {
@@ -178,15 +183,15 @@ function ProfileTab() {
     }
   };
 
-  const color = profile?.avatar_color || student.avatarColor;
-  const av = profile ? initials(profile) : student.initials;
+  const color = profile?.avatar_color || "#FF4500";
+  const av = profile ? initials(profile) : "ST";
 
   return (
     <div className="space-y-5">
       <Section title="Public profile" description="Visible to classmates in the community.">
         <div className="flex items-center gap-4">
           <Avatar className="size-16">
-            {photo && <AvatarImage src={photo} alt="Your profile photo" className="object-cover" />}
+            <AvatarImage src={photo || initialsAvatar(profile ? displayName(profile) : "Student")} alt="Your profile photo" className="object-cover" />
             <AvatarFallback className="text-[20px] text-white" style={{ background: color }}>
               {av}
             </AvatarFallback>
@@ -207,6 +212,7 @@ function ProfileTab() {
                     const supabase = createClient();
                     await supabase.from("profiles").update({ avatar_url: null }).eq("id", profile.id);
                     setPhoto(null);
+                    publishProfile({ avatarUrl: null });
                     await refresh();
                     toast.success("Photo removed");
                   } catch (e) {
@@ -231,6 +237,7 @@ function ProfileTab() {
                   try {
                     const url = await uploadAvatar(f);
                     setPhoto(url);
+                    publishProfile({ avatarUrl: url });
                     await refresh();
                     toast.success("Photo uploaded");
                   } catch (err) {
@@ -251,14 +258,9 @@ function ProfileTab() {
           <Row label="Last name">
             <Input value={lastName} onChange={(e) => setLastName(e.target.value)} className="max-w-sm" />
           </Row>
-          <Row label="Username" hint="Used for mentions in Spaces">
-            <div className="flex max-w-sm items-center rounded-lg border shadow-xs focus-within:border-primary/60 focus-within:ring-[3px] focus-within:ring-primary/12">
-              <span className="pl-3 text-[13.5px] text-subtle">@</span>
-              <input
-                value={handle}
-                onChange={(e) => setHandle(e.target.value)}
-                className="h-9 flex-1 bg-transparent pr-3 text-[13.5px] outline-none"
-              />
+          <Row label="Username" hint="Classmates see this. It has to be unique.">
+            <div className="max-w-sm">
+              <HandleField value={handle} onChange={setHandle} />
             </div>
           </Row>
           <Row label="Bio">
@@ -298,7 +300,7 @@ function ProfileTab() {
 }
 
 function JourneyTab() {
-  const { profile, refresh } = useStudent();
+  const { profile, refresh, milestones } = useStudent();
   const [country, setCountry] = React.useState(profile?.home_country ?? "India");
   const [visa, setVisa] = React.useState(profile?.visa_type ?? "F-1");
   const [housing, setHousing] = React.useState(profile?.housing ?? "Off-campus");
@@ -348,7 +350,7 @@ function JourneyTab() {
         .eq("id", profile.id);
       if (error) throw error;
 
-      const list = applyOnboardingRules(blankCatalog(), answers);
+      const list = reconcileOnboarding(milestones, answers);
       const rows = progressPayload(list).map((r) => ({
         user_id: profile.id,
         milestone_id: r.milestone_id,
@@ -379,12 +381,12 @@ function JourneyTab() {
         <div className="space-y-1 divide-y">
           <Row label="University">
             <div className="flex items-center gap-2 text-[13.5px]">
-              {profile?.school_name || school.fullName} <Badge variant="secondary">Managed by school</Badge>
+              {profile?.school_name || "Not set yet"} <Badge variant="secondary">Managed by school</Badge>
             </div>
           </Row>
           <Row label="Program & term">
             <div className="text-[13.5px]">
-              {profile?.program || school.program} · {profile?.intake || school.term}
+              {[profile?.program, profile?.intake].filter(Boolean).join(" · ") || "Not set yet"}
             </div>
           </Row>
           {(
@@ -451,113 +453,81 @@ function JourneyTab() {
 
 function AccountTab() {
   const { profile } = useStudent();
-  const [sessions, setSessions] = React.useState([
-    { icon: Laptop, d: "MacBook Air · Chrome", l: "Mumbai, IN", t: "Current session", cur: true },
-    { icon: Smartphone, d: "iPhone 15 · Safari", l: "Mumbai, IN", t: "2 hours ago", cur: false },
-  ]);
+  const [password, setPassword] = React.useState("");
+  const [confirm, setConfirm] = React.useState("");
+  const [saving, setSaving] = React.useState(false);
+
+  const savePassword = async () => {
+    if (password.length < 8) {
+      toast.error("Use at least 8 characters");
+      return;
+    }
+    if (password !== confirm) {
+      toast.error("Passwords do not match");
+      return;
+    }
+    setSaving(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+      setPassword("");
+      setConfirm("");
+      toast.success("Password updated");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not update password");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <Section title="Email">
         <div className="space-y-1 divide-y">
           <Row label="Sign-in email">
             <div className="flex max-w-md items-center gap-2">
-              <Input defaultValue={profile?.email ?? student.email} readOnly />
+              <Input defaultValue={profile?.email ?? ""} readOnly />
               <Badge variant="success">Verified</Badge>
             </div>
           </Row>
-          <Row label="School email" hint="Used for invite verification">
-            <div className="flex max-w-md items-center gap-2">
-              <Input defaultValue={student.schoolEmail} readOnly className="text-muted-foreground" />
-            </div>
-          </Row>
         </div>
       </Section>
-      <Section title="Password" description="Last changed 2 months ago">
+      <Section title="Password" description="This changes the password for your AfterAdmit login.">
         <div className="grid max-w-md gap-3">
           <div className="space-y-1.5">
-            <Label>Current password</Label>
-            <Input type="password" />
+            <Label>New password</Label>
+            <Input type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
           </div>
           <div className="space-y-1.5">
-            <Label>New password</Label>
-            <Input type="password" />
+            <Label>Confirm password</Label>
+            <Input type="password" autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />
           </div>
-          <Button variant="outline" size="sm" className="w-fit" onClick={() => toast.success("Password updated")}>
-            Update password
+          <Button variant="outline" size="sm" className="w-fit" disabled={saving || !password} onClick={() => void savePassword()}>
+            {saving ? "Saving…" : "Update password"}
           </Button>
         </div>
       </Section>
-      <Section
-        title="Two-factor authentication"
-        description="Add an extra layer of security with an authenticator app."
-        action={<Switch defaultChecked onCheckedChange={(v) => toast(v ? "2FA enabled" : "2FA disabled")} />}
-      >
-        <div className="flex items-center gap-3 text-[13px]">
-          <KeyRound className="size-4 text-muted-foreground" /> Authenticator app · Added Apr 9, 2027
-        </div>
-      </Section>
-      <Section
-        title="Active sessions"
-        action={
-          <Button
-            variant="outline"
-            size="xs"
-            disabled={sessions.length === 1}
-            onClick={() => {
-              setSessions((s) => s.filter((x) => x.cur));
-              toast.success("Signed out of other sessions");
-            }}
-          >
-            Sign out others
-          </Button>
-        }
-      >
-        <ul className="divide-y">
-          {sessions.map((s) => (
-            <li key={s.d} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-              <span className="flex size-9 items-center justify-center rounded-lg bg-muted">
-                <s.icon className="size-4" />
-              </span>
-              <div className="flex-1">
-                <div className="text-[13px] font-medium">{s.d}</div>
-                <div className="text-[12px] text-muted-foreground">
-                  {s.l} · {s.t}
-                </div>
-              </div>
-              {s.cur ? (
-                <Badge variant="success">This device</Badge>
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => {
-                    setSessions((all) => all.filter((x) => x.d !== s.d));
-                    toast.success("Session revoked", { description: s.d });
-                  }}
-                >
-                  Revoke
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Section>
+      <SignOutEverywhere loginHref="/login" />
     </div>
   );
 }
 
+const STUDENT_NOTIFICATIONS = [
+  { key: "digest", title: "Weekly digest", description: "Your progress and the next 3 actions, every Monday" },
+  { key: "deadlines", title: "Deadline reminders", description: "7 days and 1 day before a milestone is due" },
+  { key: "overdue", title: "Overdue nudges", description: "When a milestone passes its due date" },
+  { key: "replies", title: "Community replies", description: "When someone replies to your posts or comments" },
+  { key: "messages", title: "Direct messages", description: "When a classmate messages you" },
+  { key: "offers", title: "Partner offers", description: "New perks from vetted providers", defaultOn: false },
+];
+
 function NotificationsTab() {
+  const { profile } = useStudent();
   return (
     <div className="space-y-5">
-      <Section title="Email" description="All emails come from AfterAdmit on behalf of UCLA Anderson.">
-        <div className="divide-y">
-          <ToggleRow title="Weekly digest" desc="Your progress and the next 3 actions, every Monday" />
-          <ToggleRow title="Deadline reminders" desc="7 days and 1 day before a milestone is due" />
-          <ToggleRow title="Overdue nudges" desc="When a milestone passes its due date" />
-          <ToggleRow title="Community replies" desc="When someone replies to your posts or comments" />
-          <ToggleRow title="Direct messages" desc="When a classmate messages you" />
-          <ToggleRow title="Partner offers" desc="New perks from vetted providers" defaultChecked={false} />
-        </div>
+      <Section title="Email" description={`Saved to your account. Mail is sent by AfterAdmit${profile?.school_name ? ` for ${profile.school_name}` : ""}.`}>
+        <NotificationPrefs items={STUDENT_NOTIFICATIONS} />
       </Section>
       <Section title="Delivery">
         <div className="divide-y">
@@ -612,7 +582,7 @@ function BillingTab() {
 
   return (
     <div className="space-y-5">
-      <Section title="Your plan" description="Your school covers Free. Concierge checkout is queued until a payment provider is connected.">
+      <Section title="Your plan" description="Your school covers Free. A paid plan opens card checkout.">
         {sub?.status === "pending_checkout" && (
           <div className="mb-3 rounded-xl border border-primary/20 bg-primary-soft/50 px-4 py-3 text-[12.5px] text-muted-foreground">
             Checkout pending for <span className="font-medium text-foreground">{sub.plan_id}</span> — no charge yet. We&apos;ll email you when payments go live.
@@ -657,11 +627,14 @@ function BillingTab() {
                     void (async () => {
                       setBusy(p.id);
                       try {
-                        await requestCheckout(p.id);
-                        await reload();
-                        toast.success("Checkout started", {
-                          description: "No payment provider yet — request saved as pending.",
+                        const res = await fetch("/api/billing/checkout", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ planId: p.id }),
                         });
+                        const json = (await res.json()) as { url?: string; error?: string };
+                        if (!res.ok || !json.url) throw new Error(json.error || "Could not start checkout");
+                        window.location.href = json.url;
                       } catch (e) {
                         toast.error(e instanceof Error ? e.message : "Could not start checkout");
                       } finally {
@@ -680,7 +653,7 @@ function BillingTab() {
 
       <Section title="Payment method" description="Card capture will connect when a payment provider is enabled. Pipeline is ready.">
         <div className="rounded-xl border border-dashed p-4 text-[13px] text-muted-foreground">
-          No payment provider connected. Plan upgrades create a <span className="font-medium text-foreground">pending_checkout</span> subscription record only.
+          Card checkout opens when payments are turned on for this workspace.
         </div>
       </Section>
 
@@ -761,80 +734,34 @@ function BillingTab() {
   );
 }
 
+const PRIVACY_TOGGLES = [
+  { key: "directory", title: "Show my profile in the class directory", description: "Classmates can find you by name and hometown" },
+  { key: "dms", title: "Allow direct messages", description: "From admitted students in your school" },
+  { key: "progress", title: "Show my roadmap progress to classmates", description: "Only your overall percent, never individual milestones", defaultOn: false },
+];
+
 function PrivacyTab() {
+  const { profile } = useStudent();
   return (
     <div className="space-y-5">
       <Section title="Who sees what">
-        <div className="divide-y">
-          <ToggleRow title="Show my profile in the class directory" desc="Classmates can find you by name and hometown" />
-          <ToggleRow title="Allow direct messages" desc="From any admitted student in your school" />
-          <ToggleRow title="Show my roadmap progress to classmates" desc="Only your overall % — never individual milestones" defaultChecked={false} />
-        </div>
+        <NotificationPrefs items={PRIVACY_TOGGLES} />
         <div className="mt-5 rounded-xl bg-muted/60 p-4 text-[12.5px] leading-relaxed text-muted-foreground">
           <div className="mb-1 flex items-center gap-1.5 font-semibold text-foreground">
             <ShieldCheck className="size-4 text-success" /> Our promises
           </div>
-          UCLA Anderson sees only aggregate progress across the class — never your individual milestones or which providers you clicked. We never share your contact details with providers, and we never store passport, visa, or SEVIS numbers.
+          {profile?.school_name || "Your university"} sees only aggregate progress across the class — never your individual milestones or which providers you clicked. We never share your contact details with providers, and we never store passport, visa, or SEVIS numbers.
         </div>
       </Section>
-      <Section title="Your data" description="GDPR and FERPA-aligned controls.">
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <Button variant="outline" onClick={() => toast.success("Export started", { description: "We'll email you a download link within 24 hours." })}>
-            <Download className="size-4" /> Download my data
-          </Button>
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button variant="outline" className="border-destructive/30 text-destructive hover:bg-destructive-soft">
-                <Trash2 className="size-4" /> Delete account
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete your account?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  This permanently deletes your roadmap progress, posts, and messages. Your school will only see that one fewer student is active.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction variant="destructive" onClick={() => toast("Deletion scheduled (demo)")}>
-                  Delete account
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </div>
+      <Section title="Your data" description="Download what we store, or ask us to delete the account.">
+        <DataControls schoolLabel={profile?.school_name || undefined} />
       </Section>
     </div>
   );
 }
 
 function ConnectionsTab() {
-  return (
-    <Section title="Connected accounts" description="Sign in faster and import details.">
-      <ul className="divide-y">
-        {[
-          { n: "Google", d: "sayali.dhale@afteradmit.com", on: true, c: "#4285F4", l: "G" },
-          { n: "LinkedIn", d: "Show your profile on posts", on: false, c: "#0A66C2", l: "in" },
-          { n: "Google Calendar", d: "Sync milestone due dates", on: true, c: "#18181B", l: "31" },
-          { n: "WhatsApp", d: "Get deadline reminders", on: false, c: "#25D366", l: "W" },
-        ].map((a) => (
-          <li key={a.n} className="flex items-center gap-3 py-3.5 first:pt-0 last:pb-0">
-            <span className="flex size-9 items-center justify-center rounded-lg text-[12px] font-bold text-white" style={{ background: a.c }}>
-              {a.l}
-            </span>
-            <div className="flex-1">
-              <div className="text-[13px] font-medium">{a.n}</div>
-              <div className="text-[12px] text-muted-foreground">{a.d}</div>
-            </div>
-            <Button variant={a.on ? "outline" : "ink"} size="xs" onClick={() => toast(a.on ? `Disconnected ${a.n}` : `Connected ${a.n}`)}>
-              {a.on ? "Disconnect" : "Connect"}
-            </Button>
-          </li>
-        ))}
-      </ul>
-    </Section>
-  );
+  return <ConnectedAccounts />;
 }
 
 function ProfileInner() {
@@ -842,15 +769,16 @@ function ProfileInner() {
   const params = useSearchParams();
   const { profile } = useStudent();
   const tab = (tabs.find((t) => t.k === params.get("tab"))?.k ?? "profile") as Tab;
-  const name = profile ? displayName(profile) : student.name;
+  const name = profile ? displayName(profile) : "Student";
   const handle = profile?.handle ? `@${profile.handle}` : "@student";
-  const color = profile?.avatar_color || student.avatarColor;
-  const av = profile ? initials(profile) : student.initials;
+  const color = profile?.avatar_color || "#FF4500";
+  const av = profile ? initials(profile) : "ST";
 
   return (
     <PageContainer className="max-w-[1100px]">
       <div className="flex items-center gap-4">
         <Avatar className="size-14">
+          <AvatarImage src={profile?.avatar_url || initialsAvatar(name)} alt="" className="object-cover" />
           <AvatarFallback className="text-[18px] text-white" style={{ background: color }}>
             {av}
           </AvatarFallback>
@@ -858,8 +786,10 @@ function ProfileInner() {
         <div>
           <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">{name}</h1>
           <div className="text-[13px] text-muted-foreground">
-            {handle} · {profile?.school_name || school.name} · {profile?.program || school.program}{" "}
-            {profile?.intake || school.termShort}
+            {handle}
+            {profile?.school_name ? ` · ${profile.school_name}` : ""}
+            {profile?.program ? ` · ${profile.program}` : ""}
+            {profile?.intake ? ` · ${profile.intake}` : ""}
           </div>
         </div>
       </div>
@@ -888,8 +818,8 @@ function ProfileInner() {
           {tab === "privacy" && <PrivacyTab />}
           {tab === "connections" && <ConnectionsTab />}
           {tab === "support" && (
-            <Section title="Support requests" description="Questions you've sent our team, and their replies.">
-              <MyRequests owner="student" className="max-w-[560px]" />
+            <Section title="Support requests" description="Questions you've sent, including space ideas and moderator messages.">
+              <LiveRequests />
             </Section>
           )}
         </div>

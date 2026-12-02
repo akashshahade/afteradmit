@@ -12,6 +12,7 @@ import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { KpiCard } from "@/components/charts/chart-bits";
 import { ActivityRings } from "@/components/charts/activity-rings";
 import { loadAdminFeedback, type AdminFeedback } from "@/lib/admin-live";
+import { downloadFile, toCsv } from "@/lib/download";
 
 type FeedbackItem = {
   id: string;
@@ -58,7 +59,13 @@ export default function FeedbackPage() {
         title="Feedback"
         description="Milestone prompts (“Was this helpful?”) and the general feedback form, across all universities."
         actions={
-          <Button variant="outline" size="sm" onClick={() => toast.success("Feedback exported")}>
+          <Button variant="outline" size="sm" onClick={() => {
+            downloadFile(
+              "feedback.csv",
+              toCsv([["Helpful", "Note", "Milestone", "School", "When"], ...items.map((f) => [f.helpful ? "yes" : "no", f.comment, f.milestone ?? "", f.university, f.when])]),
+              "text/csv",
+            );
+          }}>
             <Download className="size-4" /> Export
           </Button>
         }

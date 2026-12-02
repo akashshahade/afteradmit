@@ -5,14 +5,16 @@ import { toast } from "sonner";
 import { ArrowLeft, CheckCheck, Inbox, Search, Send } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { initialsAvatar } from "@/lib/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageContainer, PageHeader } from "@/components/shell/app-shell";
-import { replyToTicket, type Ticket, type TicketPriority, type TicketStatus } from "@/components/support/support-store";
+import { type Ticket, type TicketPriority, type TicketStatus } from "@/components/support/support-store";
 import { statusStyles } from "@/components/support/my-requests";
 import { loadSupportTickets, updateSupportTicket } from "@/lib/admin-live";
+import { createClient } from "@/lib/supabase/client";
 
 function titleCase(s: string) {
   return s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : s;
@@ -58,13 +60,26 @@ function ticketFromRow(row: Record<string, unknown>): Ticket {
 
 const filters = ["Open", "Pending", "Resolved", "All"] as const;
 const priorityDot: Record<TicketPriority, string> = { Low: "bg-[#D4D4D8]", Normal: "bg-[#0EA5E9]", High: "bg-warning", Urgent: "bg-destructive" };
-const agents = ["Unassigned", "Priya Raman", "Marcus Reyes", "Lena Park"];
 
 function Avatar({ t, size = 32 }: { t: Ticket; size?: number }) {
+  const [failed, setFailed] = React.useState(false);
+  if (failed) {
+    return (
+      <span className="flex shrink-0 items-center justify-center rounded-full font-semibold text-white" style={{ background: t.requester.color, width: size, height: size, fontSize: size * 0.36 }}>
+        {t.requester.initials}
+      </span>
+    );
+  }
   return (
-    <span className="flex shrink-0 items-center justify-center rounded-full font-semibold text-white" style={{ background: t.requester.color, width: size, height: size, fontSize: size * 0.36 }}>
-      {t.requester.initials}
-    </span>
+    <img
+      src={initialsAvatar(t.requester.name || t.requester.email)}
+      alt=""
+      width={size}
+      height={size}
+      className="shrink-0 rounded-full object-cover"
+      style={{ width: size, height: size }}
+      onError={() => setFailed(true)}
+    />
   );
 }
 
@@ -100,10 +115,45 @@ function Detail({
 
   const send = (resolve: boolean) => {
     if (!reply.trim()) return;
-    replyToTicket(t.id, reply.trim(), resolve);
-    setReply("");
-    toast.success(resolve ? `Replied and resolved ${t.id}` : `Reply sent to ${t.requester.name}`);
+    const text = reply.trim();
+    void createClient()
+      .rpc("add_support_message", { p_ticket_id: t.id, p_body: text, p_resolve: resolve })
+      .then(({ error }) => {
+        if (error) {
+          toast.error(error.message);
+          return;
+        }
+        patchTicket({
+          status: resolve ? "Resolved" : "Pending",
+          messages: [...t.messages, { from: "agent" as const, name: "AfterAdmit", body: text, time: "Just now" }],
+        });
+        setReply("");
+        toast.success(resolve ? "Replied and resolved" : "Reply saved");
+      });
   };
+
+  React.useEffect(() => {
+    void createClient()
+      .rpc("list_support_messages", { p_ticket_id: t.id })
+      .then(({ data }) => {
+        const rows = (data ?? []) as { body: string; created_at: string; author_name: string; mine: boolean }[];
+        if (!rows.length) return;
+        const opening = t.messages.filter((message) => message.from === "requester").slice(0, 1);
+        patchTicket({
+          messages: [
+            ...opening,
+            ...rows.map((row) => ({
+              from: (row.mine ? "agent" : "requester") as "agent" | "requester",
+              name: row.author_name,
+              body: row.body,
+              time: new Date(row.created_at).toLocaleString("en-US", { month: "short", day: "numeric" }),
+            })),
+          ],
+        });
+      });
+    // Load the stored thread once per ticket.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t.id]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -124,7 +174,7 @@ function Detail({
             </div>
           </div>
         </div>
-        <div className="mt-4 grid grid-cols-3 gap-2">
+        <div className="mt-4 grid grid-cols-2 gap-2">
           <Select value={t.status} onValueChange={(v) => setStatus(v as TicketStatus)}>
             <SelectTrigger size="sm" className="w-full" aria-label="Status">
               <SelectValue />
@@ -145,18 +195,6 @@ function Detail({
               {(["Low", "Normal", "High", "Urgent"] as const).map((p) => (
                 <SelectItem key={p} value={p}>
                   <span className={cn("size-2 rounded-full", priorityDot[p])} /> {p}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={t.assignee} onValueChange={(v) => patchTicket({ assignee: v })}>
-            <SelectTrigger size="sm" className="w-full" aria-label="Assignee">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {agents.map((a) => (
-                <SelectItem key={a} value={a}>
-                  {a}
                 </SelectItem>
               ))}
             </SelectContent>

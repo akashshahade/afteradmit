@@ -7,8 +7,7 @@ import { Search, CornerDownLeft, FileText, MessagesSquare, Route, Store, Buildin
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { milestones, stages } from "@/lib/data";
-import { communities, posts } from "@/lib/community-data";
-import { universities, listings } from "@/lib/ops-data";
+import { createClient } from "@/lib/supabase/client";
 
 type Item = { id: string; label: string; hint: string; href: string; group: string; icon: React.ElementType };
 
@@ -28,7 +27,6 @@ function itemsFor(role: "student" | "admin" | "partner" | "university"): Item[] 
         group: "Milestones",
         icon: FileText,
       })),
-      ...posts.map((p) => ({ id: p.id, label: p.title, hint: communities.find((c) => c.id === p.community)?.name ?? "", href: `/student/community/${p.id}`, group: "Posts", icon: MessagesSquare })),
     ];
   }
   if (role === "admin") {
@@ -39,7 +37,6 @@ function itemsFor(role: "student" | "admin" | "partner" | "university"): Item[] 
       { id: "prov", label: "Providers", hint: "Directory", href: "/admin/providers", group: "Pages", icon: Store },
       { id: "leads", label: "Leads", hint: "Click events", href: "/admin/leads", group: "Pages", icon: Users },
       { id: "mod", label: "Moderation", hint: "Community queue", href: "/admin/community", group: "Pages", icon: MessagesSquare },
-      ...universities.map((u) => ({ id: u.id, label: u.name, hint: u.status, href: "/admin/universities", group: "Universities", icon: Building2 })),
     ];
   }
   if (role === "university") {
@@ -52,7 +49,6 @@ function itemsFor(role: "student" | "admin" | "partner" | "university"): Item[] 
     { id: "ov", label: "Overview", hint: "Performance", href: "/partner", group: "Pages", icon: LayoutDashboard },
     { id: "ls", label: "Listings", hint: "Your services", href: "/partner/listings", group: "Pages", icon: Store },
     { id: "leads", label: "Leads", hint: "Click activity", href: "/partner/leads", group: "Pages", icon: Users },
-    ...listings.map((l) => ({ id: l.id, label: l.title, hint: l.status, href: "/partner/listings", group: "Listings", icon: FileText })),
   ];
 }
 
@@ -71,12 +67,65 @@ function PaletteBody({ role, onClose }: { role: "student" | "admin" | "partner" 
   const router = useRouter();
   const [q, setQ] = React.useState("");
   const [active, setActive] = React.useState(0);
+  const [remote, setRemote] = React.useState<Item[]>([]);
   const all = React.useMemo(() => itemsFor(role), [role]);
+
+  React.useEffect(() => {
+    const s = q.trim();
+    if (s.length < 2) {
+      setRemote([]);
+      return;
+    }
+    const handle = window.setTimeout(() => {
+      void createClient()
+        .rpc("search_workspace", { p_query: s })
+        .then(({ data }) => {
+          const payload = (data ?? {}) as {
+            posts?: { id: string; title: string }[];
+            people?: { id: string; name: string; handle: string | null }[];
+            milestones?: { id: string; title: string }[];
+          };
+          const found: Item[] = [
+            ...(payload.posts ?? []).map((post) => ({
+              id: `post-${post.id}`,
+              label: post.title,
+              hint: "Post",
+              href: `/student/community/${post.id}`,
+              group: "Posts",
+              icon: MessagesSquare,
+            })),
+            ...(payload.people ?? []).map((person) => ({
+              id: `person-${person.id}`,
+              label: person.name || person.handle || "Person",
+              hint: person.handle ? `@${person.handle}` : "Person",
+              href: role === "student" ? `/student/messages?to=${person.id}` : "/admin/approvals",
+              group: "People",
+              icon: UserRound,
+            })),
+            ...(payload.milestones ?? []).map((milestone) => ({
+              id: `live-${milestone.id}`,
+              label: milestone.title,
+              hint: "Roadmap",
+              href: `/student/roadmap?m=${milestone.id}`,
+              group: "Milestones",
+              icon: FileText,
+            })),
+          ];
+          setRemote(found);
+        });
+    }, 180);
+    return () => window.clearTimeout(handle);
+  }, [q, role]);
+
   const results = React.useMemo(() => {
     const s = q.trim().toLowerCase();
-    const list = s ? all.filter((i) => i.label.toLowerCase().includes(s) || i.hint.toLowerCase().includes(s)) : all.filter((i) => i.group === "Pages" || i.group === "Milestones").slice(0, 9);
-    return list.slice(0, 12);
-  }, [q, all]);
+    const local = s ? all.filter((i) => i.label.toLowerCase().includes(s) || i.hint.toLowerCase().includes(s)) : all.filter((i) => i.group === "Pages" || i.group === "Milestones").slice(0, 8);
+    const merged = [...local];
+    for (const item of remote) {
+      if (!merged.some((existing) => existing.label === item.label && existing.group === item.group)) merged.push(item);
+    }
+    return merged.slice(0, 12);
+  }, [q, all, remote]);
 
   const go = (item: Item) => {
     onClose();

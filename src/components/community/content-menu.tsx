@@ -47,10 +47,21 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { createClient } from "@/lib/supabase/client";
 
 const reportReasons = ["Spam or self-promotion", "Harassment or bullying", "Sharing personal information", "Misinformation about visas or deadlines", "Breaks community rules", "Something else"];
 
-export function ReportDialog({ open, onOpenChange, kind }: { open: boolean; onOpenChange: (o: boolean) => void; kind: "post" | "comment" }) {
+export function ReportDialog({
+  open,
+  onOpenChange,
+  kind,
+  targetId,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  kind: "post" | "comment";
+  targetId?: string;
+}) {
   const [reason, setReason] = React.useState(reportReasons[0]);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -75,8 +86,23 @@ export function ReportDialog({ open, onOpenChange, kind }: { open: boolean; onOp
           <Button
             variant="ink"
             onClick={() => {
-              onOpenChange(false);
-              toast.success("Thanks for reporting", { description: "A moderator will take a look." });
+              void (async () => {
+                if (targetId) {
+                  const supabase = createClient();
+                  const { error } = await supabase.rpc("report_content", {
+                    p_type: kind,
+                    p_id: targetId,
+                    p_reason: reason,
+                    p_note: "",
+                  });
+                  if (error) {
+                    toast.error(error.message);
+                    return;
+                  }
+                }
+                onOpenChange(false);
+                toast.success("Thanks for reporting", { description: "A moderator will take a look." });
+              })();
             }}
           >
             Submit report
@@ -103,12 +129,18 @@ export function ContentMenu({
   isMod,
   actions,
   author,
+  postId,
+  authorId,
+  spaceId,
 }: {
   kind: "post" | "comment";
   isOwn?: boolean;
   isMod?: boolean;
   actions?: ContentActions;
   author?: string;
+  postId?: string;
+  authorId?: string;
+  spaceId?: string;
 }) {
   const [report, setReport] = React.useState(false);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
@@ -140,14 +172,34 @@ export function ContentMenu({
               <DropdownMenuSeparator />
             </>
           )}
-          <DropdownMenuItem onSelect={() => toast("Saved", { description: `You can find this ${kind} in your profile.` })}>
+          <DropdownMenuItem
+            onSelect={() => {
+              if (!postId) return;
+              void createClient()
+                .rpc("set_post_saved", { p_post_id: postId, p_saved: true })
+                .then(({ error }) => {
+                  if (error) toast.error(error.message);
+                  else toast.success("Saved");
+                });
+            }}
+          >
             <Bookmark /> Save
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => toast("Link copied")}>
             <Link2 /> Copy link
           </DropdownMenuItem>
           {kind === "post" && (
-            <DropdownMenuItem onSelect={() => toast("Post hidden", { description: "You won't see it in your feed." })}>
+            <DropdownMenuItem
+              onSelect={() => {
+                if (!postId) return;
+                void createClient()
+                  .rpc("hide_post", { p_post_id: postId })
+                  .then(({ error }) => {
+                    if (error) toast.error(error.message);
+                    else toast.success("Hidden from your feed");
+                  });
+              }}
+            >
               <EyeOff /> Hide
             </DropdownMenuItem>
           )}
@@ -158,7 +210,17 @@ export function ContentMenu({
           )}
           {!isOwn && (
             <>
-              <DropdownMenuItem onSelect={() => toast(`Muted ${author ?? "member"}`)}>
+              <DropdownMenuItem
+                onSelect={() => {
+                  if (!authorId) return;
+                  void createClient()
+                    .rpc("mute_member", { p_user_id: authorId })
+                    .then(({ error }) => {
+                      if (error) toast.error(error.message);
+                      else toast.success(`Muted ${author ?? "member"}`);
+                    });
+                }}
+              >
                 <VolumeX /> Mute {author ?? "member"}
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setReport(true)}>
@@ -210,7 +272,7 @@ export function ContentMenu({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <ReportDialog open={report} onOpenChange={setReport} kind={kind} />
+      <ReportDialog open={report} onOpenChange={setReport} kind={kind} targetId={postId} />
 
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
@@ -235,7 +297,21 @@ export function ContentMenu({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => toast(`${author} banned from this space`)}>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (!spaceId || !authorId) {
+                  toast.error("This member cannot be banned from here");
+                  return;
+                }
+                void createClient()
+                  .rpc("ban_from_space", { p_space_id: spaceId, p_user_id: authorId, p_reason: "" })
+                  .then(({ error }) => {
+                    if (error) toast.error(error.message);
+                    else toast.success(`${author} is banned from this space`);
+                  });
+              }}
+            >
               Ban user
             </AlertDialogAction>
           </AlertDialogFooter>

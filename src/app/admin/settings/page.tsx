@@ -6,30 +6,21 @@ import { Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { initialsAvatar } from "@/lib/avatar";
 import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { FormSheet, type FormSheetConfig } from "@/components/shell/form-sheet";
+import { LogoLoader } from "@/components/brand/logo";
 import { createClient } from "@/lib/supabase/client";
 import { displayName, initials, type Profile } from "@/lib/auth-profile";
-
-const defaultTeam = [
-  { n: "Sam Patel", e: "sam@afteradmit.com", r: "Content editor", i: "SP", c: "#FF4500" },
-  { n: "Mia Johnson", e: "mia@afteradmit.com", r: "Partnerships", i: "MJ", c: "#7C3AED" },
-  { n: "Leo Park", e: "leo@afteradmit.com", r: "Moderator", i: "LP", c: "#0F766E" },
-];
+import { AccountCard } from "@/components/account/account-card";
 
 export default function AdminSettings() {
-  const [profile, setProfile] = React.useState<Profile | null>(null);
-  const [firstName, setFirstName] = React.useState("");
-  const [lastName, setLastName] = React.useState("");
-  const [email, setEmail] = React.useState("");
   const [loading, setLoading] = React.useState(true);
-  const [members, setMembers] = React.useState(defaultTeam);
+  const [members, setMembers] = React.useState<{ n: string; e: string; r: string; i: string; c: string }[]>([]);
+  const [defaults, setDefaults] = React.useState({ invite_expiry_days: "30", lead_counting: "on_click", reminder_days: "7 and 1", schools_can_author_milestones: false });
   const [form, setForm] = React.useState<FormSheetConfig | null>(null);
 
   React.useEffect(() => {
@@ -39,15 +30,26 @@ export default function AdminSettings() {
         const { data, error } = await supabase.rpc("get_my_profile");
         if (error) throw error;
         const row = (Array.isArray(data) ? data[0] : data) as Profile | null;
-        setProfile(row);
-        setFirstName(row?.first_name ?? "");
-        setLastName(row?.last_name ?? "");
-        setEmail(row?.email ?? "");
         if (row) {
-          setMembers((m) => [
-            { n: displayName(row), e: row.email, r: "Owner", i: initials(row), c: "#18181B" },
-            ...m,
-          ]);
+          const { data: staff } = await supabase.rpc("list_my_staff");
+          const invited = ((staff ?? []) as { email: string; name: string; role_label: string; status: string }[]).map((person) => ({
+            n: person.name || person.email,
+            e: person.email,
+            r: person.status === "accepted" ? person.role_label : `${person.role_label} · ${person.status}`,
+            i: (person.name || person.email).slice(0, 2).toUpperCase(),
+            c: "#0EA5E9",
+          }));
+          setMembers([{ n: displayName(row), e: row.email, r: "Owner", i: initials(row), c: "#18181B" }, ...invited]);
+        }
+        const { data: settings } = await supabase.rpc("get_platform_settings");
+        if (settings && typeof settings === "object") {
+          const saved = settings as Record<string, unknown>;
+          setDefaults({
+            invite_expiry_days: String(saved.invite_expiry_days ?? 30),
+            lead_counting: String(saved.lead_counting ?? "on_click").replaceAll('"', ""),
+            reminder_days: Array.isArray(saved.reminder_days) ? (saved.reminder_days as number[]).join(" and ") : "7 and 1",
+            schools_can_author_milestones: saved.schools_can_author_milestones === true,
+          });
         }
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Could not load profile");
@@ -57,36 +59,15 @@ export default function AdminSettings() {
     })();
   }, []);
 
-  if (loading) {
-    return (
-      <PageContainer className="max-w-[920px]">
-        <PageHeader eyebrow="Workspace" title="Settings" description="Loading…" />
-        <Skeleton className="mt-7 h-[200px] rounded-2xl" />
-      </PageContainer>
-    );
-  }
+  if (loading) return <LogoLoader className="min-h-[70vh]" />;
 
   return (
     <PageContainer className="max-w-[920px]">
       <PageHeader eyebrow="Workspace" title="Settings" description="Your account, team, and platform defaults." />
 
-      <section className="mt-7 rounded-2xl border bg-white">
-        <div className="border-b px-6 py-4 text-[14.5px] font-semibold">Your account</div>
-        <div className="grid gap-4 px-6 py-5 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label>First name</Label>
-            <Input value={firstName} onChange={(e) => setFirstName(e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Last name</Label>
-            <Input value={lastName} onChange={(e) => setLastName(e.target.value)} />
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label>Email</Label>
-            <Input value={email} readOnly className="text-muted-foreground" />
-          </div>
-        </div>
-      </section>
+      <div className="mt-7">
+        <AccountCard />
+      </div>
 
       <section className="mt-5 rounded-2xl border bg-white">
         <div className="flex items-center justify-between border-b px-6 py-4">
@@ -105,11 +86,16 @@ export default function AdminSettings() {
                   { name: "email", label: "Work email", type: "email", required: true, placeholder: "name@afteradmit.com" },
                   { name: "role", label: "Role", type: "select", options: ["Content editor", "Partnerships", "Moderator", "Analyst"] },
                 ],
-                onSubmit: (v) =>
-                  setMembers((m) => [
-                    ...m,
-                    { n: v.name, e: v.email, r: v.role, i: v.name.split(" ").map((s) => s[0]).join("").slice(0, 2).toUpperCase(), c: "#0EA5E9" },
-                  ]),
+                onSubmit: async (v) => {
+                  const res = await fetch("/api/staff/invite", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ email: v.email, name: v.name, role: v.role || "Admin", kind: "platform" }),
+                  });
+                  const json = (await res.json()) as { error?: string };
+                  if (!res.ok) throw new Error(json.error || "Could not send the invite");
+                  setMembers((m) => [...m, { n: v.name, e: v.email, r: `${v.role || "Admin"} · pending`, i: v.name.slice(0, 2).toUpperCase(), c: "#0EA5E9" }]);
+                },
               })
             }
           >
@@ -120,6 +106,7 @@ export default function AdminSettings() {
           {members.map((t) => (
             <li key={t.e} className="flex items-center gap-3 px-6 py-3">
               <Avatar>
+                <AvatarImage src={initialsAvatar(t.n || t.e)} alt="" />
                 <AvatarFallback className="text-white" style={{ background: t.c }}>
                   {t.i}
                 </AvatarFallback>
@@ -128,22 +115,7 @@ export default function AdminSettings() {
                 <div className="text-[13px] font-medium">{t.n}</div>
                 <div className="text-[12px] text-muted-foreground">{t.e}</div>
               </div>
-              {t.r === "Owner" ? (
-                <Badge variant="ink">Owner</Badge>
-              ) : (
-                <Select defaultValue={t.r}>
-                  <SelectTrigger size="sm" className="w-[150px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {["Content editor", "Partnerships", "Moderator", "Analyst"].map((r) => (
-                      <SelectItem key={r} value={r}>
-                        {r}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
+              <Badge variant={t.r === "Owner" ? "ink" : "outline"}>{t.r}</Badge>
             </li>
           ))}
         </ul>
@@ -152,41 +124,44 @@ export default function AdminSettings() {
       <section className="mt-5 rounded-2xl border bg-white">
         <div className="border-b px-6 py-4 text-[14.5px] font-semibold">Platform defaults</div>
         <div className="divide-y px-6">
-          {[
-            ["Invite link expiry", "Days before a student invite expires", "14 days"],
-            ["Lead counting", "When a provider click counts as a billable lead", "On click"],
-            ["Reminder cadence", "Days before due date to send reminders", "7 and 1 days"],
-          ].map(([t, d, v]) => (
-            <div key={t} className="flex items-center justify-between py-4">
-              <div>
-                <div className="text-[13px] font-medium">{t}</div>
-                <div className="text-[12px] text-muted-foreground">{d}</div>
-              </div>
-              <span className="text-[13px] font-medium">{v}</span>
+          <label className="flex items-center justify-between gap-4 py-4">
+            <div>
+              <div className="text-[13px] font-medium">Invite link expiry</div>
+              <div className="text-[12px] text-muted-foreground">Days before a student invite expires</div>
             </div>
-          ))}
+            <Input value={defaults.invite_expiry_days} onChange={(event) => setDefaults((current) => ({ ...current, invite_expiry_days: event.target.value }))} className="h-8 w-28" />
+          </label>
           <div className="flex items-center justify-between py-4">
             <div>
               <div className="text-[13px] font-medium">Allow universities to write their own milestones</div>
-              <div className="text-[12px] text-muted-foreground">Otherwise they can only edit and hide AfterAdmit milestones</div>
+              <div className="text-[12px] text-muted-foreground">Otherwise they can edit and hide the AfterAdmit milestones</div>
             </div>
-            <Switch />
+            <Switch checked={defaults.schools_can_author_milestones} onCheckedChange={(checked) => setDefaults((current) => ({ ...current, schools_can_author_milestones: checked }))} />
+          </div>
+          <div className="flex justify-end py-4">
+            <Button
+              size="sm"
+              onClick={() => {
+                void (async () => {
+                  const { error } = await createClient().rpc("save_platform_settings", {
+                    payload: {
+                      invite_expiry_days: Number(defaults.invite_expiry_days) || 30,
+                      lead_counting: defaults.lead_counting,
+                      schools_can_author_milestones: defaults.schools_can_author_milestones,
+                    },
+                  });
+                  if (error) toast.error(error.message);
+                  else toast.success("Platform defaults saved");
+                })();
+              }}
+            >
+              Save defaults
+            </Button>
           </div>
         </div>
       </section>
 
-      <div className="mt-5 flex justify-end">
-        <FormSheet config={form} onClose={() => setForm(null)} />
-        <Button
-          variant="ink"
-          onClick={() => {
-            if (profile) toast.success("Account loaded from live profile");
-            else toast.success("Settings saved");
-          }}
-        >
-          Save changes
-        </Button>
-      </div>
+      <FormSheet config={form} onClose={() => setForm(null)} />
     </PageContainer>
   );
 }

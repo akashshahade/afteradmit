@@ -11,19 +11,19 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { milestones } from "@/lib/data";
-import { MyRequests } from "@/components/support/my-requests";
+import { LiveRequests } from "@/components/support/live-requests";
 
 type Role = "student" | "admin" | "partner" | "university";
 type Faq = { q: string; a: string };
 
 const faqs: Record<Role, Faq[]> = {
   student: [
-    { q: "How is my roadmap personalized?", a: "It's built from your onboarding answers — visa type, funding, housing and dependents — and dated from UCLA Anderson's Fall 2027 term. Change answers anytime in Profile → Journey answers; completed milestones are kept." },
-    { q: "Can UCLA Anderson see my progress?", a: "Only aggregate progress for the whole class. The school never sees your individual milestones, posts, messages or which providers you clicked." },
+    { q: "How is my roadmap personalized?", a: "It's built from your onboarding answers — visa type, funding, housing and dependents — and dated from the intake your university published. Change answers anytime in Profile → Journey answers; completed milestones are kept." },
+    { q: "Can my university see my progress?", a: "Only aggregate progress for the whole class. The school never sees your individual milestones, posts, messages or which providers you clicked." },
     { q: "What happens when I click a provider?", a: "We open the provider's site in a new tab and record an anonymous click. Nothing is purchased in AfterAdmit and your contact details are never shared — you choose what to share with them." },
     { q: "A milestone doesn't apply to me. What do I do?", a: "Open the milestone and choose “Not applicable to me”. It's removed from your progress, and you can make it applicable again anytime." },
-    { q: "Who do I ask about a deadline or my visa?", a: "Every milestone lists the right school office. For peer advice, ask in the F-1 & Visa or Anderson Fall '27 spaces." },
-    { q: "Do I need Concierge?", a: "No. Everything on your roadmap is free through your school. Concierge is $149 per month and adds 1:1 support on top of the roadmap." },
+    { q: "Who do I ask about a deadline or my visa?", a: "Every milestone lists the school office to contact. For peer advice, ask in your class spaces." },
+    { q: "Is the roadmap included?", a: "Yes. Everything on your roadmap is included through your school." },
   ],
   admin: [
     { q: "How do I onboard a new university?", a: "Universities → Add university. Set branding and email domain, create the intake term and anchor dates, copy the master template, assign providers, then invite the school's admins." },
@@ -102,7 +102,7 @@ export function HelpSheet({ open, onOpenChange, role }: { open: boolean; onOpenC
 
           <section>
             <SectionTitle>Your requests</SectionTitle>
-            <MyRequests owner={role === "university" ? "admin" : role} limit={3} />
+            <LiveRequests />
           </section>
 
           <section>

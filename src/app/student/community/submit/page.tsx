@@ -10,10 +10,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { CommunityIcon } from "@/components/community/post-card";
-import { communities } from "@/lib/community-data";
 import { milestones } from "@/lib/data";
+import { loadSpaces } from "@/lib/community-live";
+import type { Community } from "@/lib/community-data";
+import { uploadCommunityImage } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/client";
 
 const flairs = ["Question", "Looking", "Offering", "Guide", "Interview experience", "Meetup"];
@@ -23,15 +24,37 @@ function SubmitInner() {
   const params = useSearchParams();
   const m = params.get("m");
   const linked = m ? milestones.find((x) => x.id === m) : undefined;
-  const [community, setCommunity] = React.useState(params.get("c") ?? linked?.communityTag ?? "AndersonFall27");
+  const [spaces, setSpaces] = React.useState<Community[]>([]);
+  const [community, setCommunity] = React.useState(params.get("c") ?? "");
   const [type, setType] = React.useState<"text" | "image" | "link" | "poll">("text");
   const [title, setTitle] = React.useState(linked ? `Question about “${linked.title}”` : "");
   const [flair, setFlair] = React.useState<string | null>("Question");
   const [milestone, setMilestone] = React.useState(linked?.id ?? "none");
   const [options, setOptions] = React.useState(["", ""]);
   const [body, setBody] = React.useState("");
-  const [images, setImages] = React.useState<string[]>([]);
+  const [files, setFiles] = React.useState<File[]>([]);
+  const [linkUrl, setLinkUrl] = React.useState("");
   const [publishing, setPublishing] = React.useState(false);
+  React.useEffect(() => {
+    void loadSpaces().then((rows) => {
+      setSpaces(rows);
+      setCommunity((current) => current || rows[0]?.id || "");
+    });
+  }, []);
+  React.useEffect(() => {
+    if (linked) return;
+    void (async () => {
+      const { createClient } = await import("@/lib/supabase/client");
+      const { data } = await createClient().rpc("get_my_post_draft");
+      const draft = (data ?? {}) as { title?: string; body?: string; community?: string; flair?: string; milestone?: string };
+      if (draft.title) setTitle(draft.title);
+      if (draft.body) setBody(draft.body);
+      if (draft.community) setCommunity(draft.community);
+      if (draft.flair) setFlair(draft.flair);
+      if (draft.milestone) setMilestone(draft.milestone);
+    })();
+  }, [linked]);
+
   const bodyRef = React.useRef<HTMLTextAreaElement>(null);
   const imageRef = React.useRef<HTMLInputElement>(null);
 
@@ -55,10 +78,10 @@ function SubmitInner() {
     });
   };
 
-  const addImages = (files: FileList | null) => {
-    const list = Array.from(files ?? []).filter((f) => f.type.startsWith("image/"));
+  const addImages = (listIn: FileList | null) => {
+    const list = Array.from(listIn ?? []).filter((f) => f.type.startsWith("image/"));
     if (!list.length) return;
-    setImages((im) => [...im, ...list.map((f) => URL.createObjectURL(f))].slice(0, 8));
+    setFiles((current) => [...current, ...list].slice(0, 4));
   };
 
   const tabs = [
@@ -73,21 +96,25 @@ function SubmitInner() {
       <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">Create post</h1>
 
       <div className="mt-5">
+        {spaces.length && community ? (
         <Select value={community} onValueChange={setCommunity}>
           <SelectTrigger className="h-10 rounded-full pl-1.5 pr-3">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {communities.map((c) => (
+            {spaces.map((c) => (
               <SelectItem key={c.id} value={c.id}>
                 <span className="flex items-center gap-2">
-                  <CommunityIcon id={c.id} size={22} />
+                  <CommunityIcon id={c.id} name={c.name} size={22} />
                   {c.name}
                 </span>
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
+        ) : (
+          <p className="text-[13px] text-muted-foreground">No spaces are available to post in yet.</p>
+        )}
       </div>
 
       <div className="mt-5 flex gap-5 border-b">
@@ -147,23 +174,23 @@ function SubmitInner() {
             }}
             className="rounded-xl border border-dashed p-4"
           >
-            {images.length > 0 ? (
+            {files.length > 0 ? (
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                {images.map((src, i) => (
-                  <div key={src} className="group relative aspect-square overflow-hidden rounded-lg bg-muted">
-                    {/* eslint-disable-next-line @next/next/no-img-element -- local object URL preview */}
-                    <img src={src} alt={`Upload ${i + 1}`} className="size-full object-cover" />
+                {files.map((file, i) => (
+                  <div key={`${file.name}-${i}`} className="group relative aspect-square overflow-hidden rounded-lg bg-muted">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- local file preview */}
+                    <img src={URL.createObjectURL(file)} alt={`Upload ${i + 1}`} className="size-full object-cover" />
                     <button
                       type="button"
                       aria-label="Remove image"
-                      onClick={() => setImages((im) => im.filter((x) => x !== src))}
+                      onClick={() => setFiles((current) => current.filter((_, index) => index !== i))}
                       className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white"
                     >
                       <X className="size-3.5" />
                     </button>
                   </div>
                 ))}
-                {images.length < 8 && (
+                {files.length < 4 && (
                   <button type="button" onClick={() => imageRef.current?.click()} className="flex aspect-square flex-col items-center justify-center rounded-lg border border-dashed text-[12px] text-muted-foreground hover:bg-[#fafafa]">
                     <Plus className="mb-1 size-4" /> Add
                   </button>
@@ -191,7 +218,7 @@ function SubmitInner() {
             />
           </div>
         )}
-        {type === "link" && <Input placeholder="Link URL" className="h-11 rounded-xl" />}
+        {type === "link" && <Input value={linkUrl} onChange={(event) => setLinkUrl(event.target.value)} placeholder="https://" className="h-11 rounded-xl" />}
         {type === "poll" && (
           <div className="space-y-2 rounded-xl border p-4">
             {options.map((o, i) => (
@@ -230,21 +257,28 @@ function SubmitInner() {
           </Select>
         </div>
 
-        <div className="flex items-center justify-between rounded-xl border px-4 py-3">
-          <div>
-            <div className="text-[13px] font-medium">Notify me of replies</div>
-            <div className="text-[12px] text-muted-foreground">Email and in-app</div>
-          </div>
-          <Switch defaultChecked />
-        </div>
+        <p className="text-[12.5px] text-muted-foreground">Replies follow the notification settings on your profile.</p>
 
         <div className="flex justify-end gap-2 pt-2">
-          <Button variant="secondary" className="rounded-full" onClick={() => toast("Draft saved")}>
+          <Button
+            variant="secondary"
+            className="rounded-full"
+            onClick={() => {
+              void (async () => {
+                const { createClient } = await import("@/lib/supabase/client");
+                const { error } = await createClient().rpc("save_post_draft", {
+                  payload: { title, body, community, flair, milestone },
+                });
+                if (error) toast.error(error.message);
+                else toast.success("Draft saved");
+              })();
+            }}
+          >
             Save draft
           </Button>
           <Button
             className="rounded-full px-5"
-            disabled={!title.trim() || publishing}
+            disabled={!title.trim() || !community || publishing}
             onClick={() => {
               void (async () => {
                 setPublishing(true);
@@ -254,18 +288,24 @@ function SubmitInner() {
                     data: { user },
                   } = await supabase.auth.getUser();
                   if (!user) throw new Error("Sign in to post");
+                  let imageUrl: string | null = null;
+                  if (type === "image" && files[0]) imageUrl = await uploadCommunityImage(files[0]);
+                  const link = type === "link" ? linkUrl.trim() : "";
+                  const text = [link, body.trim()].filter(Boolean).join("\n\n");
                   const { error } = await supabase.from("community_posts").insert({
                     author_id: user.id,
                     space_id: community,
                     title: title.trim(),
-                    body: body.trim() || "",
+                    body: text,
                     flair,
                     flair_color: "#0F766E",
                     milestone_id: milestone === "none" ? null : milestone,
                     post_type: type,
+                    image_url: imageUrl,
                     poll_options: type === "poll" ? options.filter((o) => o.trim()) : null,
                   });
                   if (error) throw error;
+                  await supabase.rpc("clear_my_post_draft");
                   toast.success("Post published", { description: `Posted to a/${community}` });
                   router.push(`/student/community`);
                 } catch (e) {

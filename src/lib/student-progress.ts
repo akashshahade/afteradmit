@@ -73,6 +73,40 @@ export function applyOnboardingRules(list: Milestone[], answers: OnboardingAnswe
   });
 }
 
+/** Keep work the student already did, while onboarding answers still force done and not-applicable. */
+export function reconcileOnboarding(current: Milestone[], answers: OnboardingAnswers): Milestone[] {
+  const ruled = applyOnboardingRules(blankCatalog(), answers);
+  return ruled.map((next) => {
+    const prev = current.find((item) => item.id === next.id);
+    if (!prev) return next;
+    if (next.status === "not_applicable" || next.status === "done") return next;
+    if (prev.status === "done" || prev.status === "in_progress") {
+      return { ...next, status: prev.status, completedAt: prev.completedAt, tasks: prev.tasks };
+    }
+    return next;
+  });
+}
+
+export function answerChips(answers: OnboardingAnswers) {
+  return [
+    answers.visa === "Domestic" ? "Domestic student" : `${answers.visa} visa`,
+    answers.funding.length ? answers.funding.join(", ") : "No funding selected",
+    answers.housing,
+    answers.dependents ? "Bringing dependents" : "No dependents",
+    answers.offerAccepted ? "Offer accepted" : "Offer not accepted yet",
+  ];
+}
+
+export function hiddenReason(milestone: Milestone, answers: OnboardingAnswers) {
+  if (milestone.international && answers.visa === "Domestic") return "Domestic students don't see visa steps";
+  if (milestone.id === "m8") return "Your funding doesn't include a loan";
+  if (milestone.id === "m21") return "This step is only for off-campus housing";
+  if (/dependent/i.test(milestone.title)) return "You're not bringing dependents";
+  if (/sponsor/i.test(milestone.rule ?? "")) return "Your funding doesn't include a sponsor";
+  if (/on-campus housing/i.test(milestone.title)) return "You chose off-campus housing";
+  return "This step doesn't apply to your answers";
+}
+
 export function mergeProgress(list: Milestone[], rows: ProgressRow[]): Milestone[] {
   const map = new Map(rows.map((r) => [r.milestone_id, r]));
   return list.map((m) => {

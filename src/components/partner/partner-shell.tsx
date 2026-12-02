@@ -4,17 +4,15 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { LayoutDashboard, Store, MousePointerClick, CreditCard, Building, Plus } from "lucide-react";
+import { LayoutDashboard, Store, MousePointerClick, CreditCard, Building, Plus, LifeBuoy } from "lucide-react";
 
 import { AppShell, type NavSection } from "@/components/shell/app-shell";
 import { WorkspaceSkeleton } from "@/components/shell/workspace-skeleton";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
-import { displayName, initials, type Profile } from "@/lib/auth-profile";
-
-const notifications = [
-  { id: "p1", title: "Leads", body: "Lead events sync from marketplace clicks.", time: "now", unread: false },
-];
+import { displayName, hasPortalAccess, initials, type Profile } from "@/lib/auth-profile";
+import { PROFILE_EVENT, type ProfileSyncDetail } from "@/lib/profile-sync";
+import { useInbox } from "@/lib/inbox";
 
 const sections: NavSection[] = [
   { items: [{ label: "Overview", href: "/partner", icon: LayoutDashboard, exact: true }] },
@@ -26,7 +24,10 @@ const sections: NavSection[] = [
       { label: "Billing", href: "/partner/billing", icon: CreditCard },
     ],
   },
-  { label: "Company", items: [{ label: "Company profile", href: "/partner/settings", icon: Building }] },
+  { label: "Company", items: [
+      { label: "Company profile", href: "/partner/settings", icon: Building },
+      { label: "Help & support", href: "/partner/help", icon: LifeBuoy },
+    ] },
 ];
 
 export function PartnerShell({ children }: { children: React.ReactNode }) {
@@ -34,6 +35,7 @@ export function PartnerShell({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = React.useState<Profile | null>(null);
   const [orgName, setOrgName] = React.useState("Partner");
   const [ready, setReady] = React.useState(false);
+  const { items: notifications } = useInbox();
 
   React.useEffect(() => {
     void (async () => {
@@ -42,7 +44,7 @@ export function PartnerShell({ children }: { children: React.ReactNode }) {
         const { data, error } = await supabase.rpc("get_my_profile");
         if (error) throw error;
         const row = (Array.isArray(data) ? data[0] : data) as Profile | null;
-        if (!row || row.role !== "partner") {
+        if (!hasPortalAccess(row, "partner")) {
           await supabase.auth.signOut();
           toast.error("Partner access required");
           router.replace("/login");
@@ -65,6 +67,24 @@ export function PartnerShell({ children }: { children: React.ReactNode }) {
       }
     })();
   }, [router]);
+
+  React.useEffect(() => {
+    const onProfile = (event: Event) => {
+      const detail = (event as CustomEvent<ProfileSyncDetail>).detail;
+      setProfile((current) =>
+        current
+          ? {
+              ...current,
+              avatar_url: detail.avatarUrl === undefined ? current.avatar_url : detail.avatarUrl,
+              first_name: detail.firstName ?? current.first_name,
+              last_name: detail.lastName ?? current.last_name,
+            }
+          : current,
+      );
+    };
+    window.addEventListener(PROFILE_EVENT, onProfile);
+    return () => window.removeEventListener(PROFILE_EVENT, onProfile);
+  }, []);
 
   if (!ready || !profile) {
     return <WorkspaceSkeleton label="Loading partner workspace…" />;
@@ -90,6 +110,7 @@ export function PartnerShell({ children }: { children: React.ReactNode }) {
         email: profile.email,
         initials: initials(profile),
         color: profile.avatar_color || "#FF4500",
+        avatarUrl: profile.avatar_url,
         subtitle: "Partner",
       }}
       notifications={notifications}

@@ -15,9 +15,8 @@ const portals = [
 export function AuthPortalLinks() {
   const pathname = usePathname();
   return (
-    <div className="mt-6 rounded-xl border bg-muted/30 p-3 text-center">
-      <div className="text-[11.5px] font-medium uppercase tracking-[0.08em] text-subtle">Switch portal</div>
-      <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[12.5px]">
+    <div className="mt-6 border-t pt-4 text-center">
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[12.5px]">
         {portals.map((portal) => {
           const active = pathname === portal.href;
           return active ? (

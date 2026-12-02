@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Toaster } from "sonner";
 
+import { AnalyticsBeacon } from "@/components/analytics/beacon";
 import { RememberSessionGate } from "@/components/auth/remember-session-gate";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
@@ -25,6 +27,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           position="bottom-right"
           toastOptions={{ className: "!rounded-xl !border-border !shadow-lg !text-[13px] !font-sans" }}
         />
+        <Suspense fallback={null}>
+          <AnalyticsBeacon />
+        </Suspense>
         <Analytics />
         <SpeedInsights />
       </body>

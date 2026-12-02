@@ -7,6 +7,7 @@ export type Member = {
   program: string;
   from: string;
   role?: "staff" | "mod" | "partner";
+  photo?: string;
 };
 
 export const members: Record<string, Member> = {
@@ -36,6 +37,8 @@ export type Community = {
   rules: string[];
   cover?: string;
   logo?: "ucla";
+  avatarUrl?: string;
+  restricted?: boolean;
 };
 
 export const communities: Community[] = [
@@ -72,6 +75,7 @@ export type Post = {
   pinned?: boolean;
   locked?: boolean;
   image?: "map" | "checklist";
+  imageUrl?: string;
   poll?: { options: { label: string; votes: number }[]; total: number };
   milestone?: string;
   awards?: number;

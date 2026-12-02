@@ -8,9 +8,9 @@ import { downloadFile, toCsv } from "@/lib/download";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageContainer, PageHeader } from "@/components/shell/app-shell";
+import { LogoLoader } from "@/components/brand/logo";
 import { FormSheet, type FormSheetConfig } from "@/components/shell/form-sheet";
 import { loadPartnerBilling, type PartnerBillingOverview } from "@/lib/partner-live";
 
@@ -35,6 +35,9 @@ export default function PartnerBilling() {
       try {
         const data = await loadPartnerBilling();
         setBilling(data);
+        const { createClient } = await import("@/lib/supabase/client");
+        const { data: capCents } = await createClient().rpc("my_spend_cap");
+        if (typeof capCents === "number" && capCents > 0) setCap(Math.round(capCents / 100));
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Could not load billing");
       } finally {
@@ -49,14 +52,7 @@ export default function PartnerBilling() {
   const spendCents = plan ? leadsMonth * plan.amount_cents : 0;
   const features = Array.isArray(plan?.features) ? (plan.features as string[]) : [];
 
-  if (loading) {
-    return (
-      <PageContainer className="max-w-[1000px]">
-        <PageHeader eyebrow="Manage" title="Billing" description="Loading billing…" />
-        <Skeleton className="mt-7 h-[220px] rounded-2xl" />
-      </PageContainer>
-    );
-  }
+  if (loading) return <LogoLoader className="min-h-[70vh]" />;
 
   return (
     <PageContainer className="max-w-[1000px]">
@@ -112,7 +108,12 @@ export default function PartnerBilling() {
                 description: "Listings pause automatically when you reach the cap and resume on the 1st.",
                 success: "Spend cap updated",
                 fields: [{ name: "cap", label: "Cap (USD per month)", type: "number", defaultValue: cap, required: true }],
-                onSubmit: (v) => setCap(Math.max(100, Number(v.cap) || cap)),
+                onSubmit: async (v) => {
+                  const { createClient } = await import("@/lib/supabase/client");
+                  const { error } = await createClient().rpc("set_my_spend_cap", { p_dollars: Math.max(100, Number(v.cap) || cap) });
+                  if (error) throw new Error(error.message);
+                  setCap(Math.max(100, Number(v.cap) || cap));
+                },
               })
             }
           >
@@ -127,23 +128,27 @@ export default function PartnerBilling() {
           <Button
             variant="outline"
             size="xs"
-            onClick={() =>
-              setForm({
-                title: "Update payment method",
-                description: "Invoices are paid automatically on their due date.",
-                success: "Payment method updated",
-                fields: [
-                  { name: "type", label: "Method", type: "select", options: ["ACH bank transfer", "Corporate card"] },
-                  { name: "holder", label: "Account holder", required: true },
-                ],
-              })
-            }
+            onClick={() => {
+              if (!plan) {
+                toast.error("No plan to pay yet");
+                return;
+              }
+              void fetch("/api/billing/checkout", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ planId: plan.id }),
+              }).then(async (res) => {
+                const json = (await res.json()) as { url?: string; error?: string };
+                if (!res.ok || !json.url) toast.error(json.error || "Could not start checkout");
+                else window.location.href = json.url;
+              });
+            }}
           >
-            Update
+            Pay plan
           </Button>
         </div>
         <div className="flex items-center gap-3 px-6 py-4 text-[13px] text-muted-foreground">
-          Payment details are managed outside this portal for now.
+          Checkout charges the current plan. Nothing is recorded as paid until the card payment finishes.
         </div>
       </div>
 

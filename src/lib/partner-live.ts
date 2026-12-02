@@ -26,6 +26,11 @@ export type PartnerListing = {
   reviews: number | null;
   leads: number;
   updated_at: string | null;
+  photos?: string[] | null;
+  review_status?: string | null;
+  placements?: string[] | null;
+  price_label?: string | null;
+  placement_students?: number | null;
 };
 
 export type PartnerOrg = {

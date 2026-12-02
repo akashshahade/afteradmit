@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-import type { AppRole } from "@/lib/auth-profile";
+import { hasPortalAccess, type AppRole } from "@/lib/auth-profile";
 import { getSupabaseAnonKey, getSupabaseUrl, hasSupabaseEnv } from "@/lib/supabase/env";
 
 function homeForRole(role: AppRole | null | undefined) {
@@ -111,22 +111,23 @@ export async function updateSession(request: NextRequest) {
   if (user && (isStudentRoute || isOnboarding || isUniversityRoute || isAdminRoute || isPartnerRoute)) {
     const { data: profile } = await supabase
       .from("profiles")
-      .select("role, onboarding_completed_at")
+      .select("role, onboarding_completed_at, all_portals")
       .eq("id", user.sub as string)
       .maybeSingle();
 
     const role = (profile?.role as AppRole | undefined) ?? null;
+    const gate = { role, all_portals: profile?.all_portals === true };
 
-    if (isAdminRoute && role !== "admin") {
+    if (isAdminRoute && !hasPortalAccess(gate, "admin")) {
       return redirectWithCookies(homeForRole(role));
     }
-    if (isPartnerRoute && role !== "partner") {
+    if (isPartnerRoute && !hasPortalAccess(gate, "partner")) {
       return redirectWithCookies(homeForRole(role));
     }
-    if (isUniversityRoute && role !== "university_admin") {
+    if (isUniversityRoute && !hasPortalAccess(gate, "university_admin")) {
       return redirectWithCookies(homeForRole(role));
     }
-    if ((isStudentRoute || isOnboarding) && role && role !== "student") {
+    if ((isStudentRoute || isOnboarding) && role && !hasPortalAccess(gate, "student")) {
       return redirectWithCookies(homeForRole(role));
     }
     if (isStudentRoute && role === "student" && !profile?.onboarding_completed_at) {

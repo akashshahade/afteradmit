@@ -26,11 +26,22 @@ export type Profile = {
   batch_id?: string | null;
   partner_org_id?: string | null;
   notification_prefs?: Record<string, unknown> | null;
+  all_portals?: boolean | null;
   approval_status?: "pending" | "approved" | "rejected" | null;
   requested_role?: "university_admin" | "partner" | null;
   requested_org_name?: string | null;
   rejection_reason?: string | null;
+  application_details?: { reference?: string | null } | null;
 };
+
+export function hasPortalAccess(
+  profile: { role?: AppRole | null; all_portals?: boolean | null } | null | undefined,
+  portal: AppRole,
+) {
+  if (!profile) return false;
+  if (profile.all_portals) return true;
+  return profile.role === portal;
+}
 
 export function displayName(profile: Pick<Profile, "first_name" | "last_name" | "email">) {
   const name = `${profile.first_name} ${profile.last_name}`.trim();

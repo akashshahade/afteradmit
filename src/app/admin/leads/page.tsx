@@ -13,7 +13,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { ChartTooltip } from "@/components/charts/chart-bits";
 import { type Provider } from "@/lib/data";
-import { loadProvidersAdmin, loadRecentClicks, loadAdminLeadsAnalytics } from "@/lib/admin-live";
+import { loadDemoInquiries, loadProvidersAdmin, loadRecentClicks, loadAdminLeadsAnalytics, type DemoInquiry } from "@/lib/admin-live";
+import { downloadFile, toCsv } from "@/lib/download";
 
 type ClickRow = {
   id: string;
@@ -41,6 +42,36 @@ function pseudoStudent(userId: string | null) {
 
 function formatClicked(iso: string) {
   return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function inRange(iso: string, range: "7d" | "12w") {
+  const time = new Date(iso).getTime();
+  if (Number.isNaN(time)) return false;
+  const days = range === "7d" ? 7 : 84;
+  return time >= Date.now() - days * 86_400_000;
+}
+
+function chartFromClicks(clicks: ClickRow[], range: "7d" | "12w") {
+  const days = range === "7d" ? 7 : 84;
+  const step = range === "7d" ? 1 : 7;
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - (days - 1));
+  const points: { d: string; leads: number }[] = [];
+  for (let i = 0; i < days; i += step) {
+    const from = new Date(start);
+    from.setDate(start.getDate() + i);
+    const to = new Date(from);
+    to.setDate(from.getDate() + step);
+    points.push({
+      d: from.toLocaleDateString("en-US", { month: "short", day: "2-digit" }),
+      leads: clicks.filter((click) => {
+        const time = new Date(click.created_at).getTime();
+        return time >= from.getTime() && time < to.getTime();
+      }).length,
+    });
+  }
+  return points;
 }
 
 function clickToLead(c: ClickRow, providerName: string): LeadRow {
@@ -74,44 +105,98 @@ function mapProviderRow(row: Record<string, unknown>): Provider {
 
 export default function LeadsPage() {
   const [uni, setUni] = React.useState("all");
+  const [provider, setProvider] = React.useState("all");
+  const [range, setRange] = React.useState<"7d" | "12w">("12w");
   const [providers, setProviders] = React.useState<Provider[]>([]);
-  const [rows, setRows] = React.useState<LeadRow[]>([]);
+  const [clicks, setClicks] = React.useState<ClickRow[]>([]);
   const [leadsTrend, setLeadsTrend] = React.useState<{ d: string; leads: number; signups?: number }[]>([]);
+  const [enquiries, setEnquiries] = React.useState<DemoInquiry[]>([]);
 
   React.useEffect(() => {
-    void Promise.all([loadRecentClicks(), loadProvidersAdmin(), loadAdminLeadsAnalytics()])
-      .then(([clicks, providerRows, analytics]) => {
-        const mappedProviders = providerRows.map((row) => mapProviderRow(row as Record<string, unknown>));
-        setProviders(mappedProviders);
+    void Promise.all([loadRecentClicks(500), loadProvidersAdmin(), loadAdminLeadsAnalytics()])
+      .then(async ([recent, providerRows, analytics]) => {
+        setProviders(providerRows.map((row) => mapProviderRow(row as Record<string, unknown>)));
+        setClicks(recent as ClickRow[]);
         setLeadsTrend(analytics?.trend ?? []);
-        const names = Object.fromEntries(mappedProviders.map((p) => [p.id, p.name]));
-        const leadRows = (clicks as ClickRow[]).map((c) => clickToLead(c, names[c.provider_id] ?? c.provider_id));
-        setRows(leadRows);
-        const counts: Record<string, number> = {};
-        for (const c of clicks as ClickRow[]) counts[c.provider_id] = (counts[c.provider_id] ?? 0) + 1;
-        setProviders((prev) => prev.map((p) => ({ ...p, leads: counts[p.id] ?? 0 })));
+        setEnquiries(await loadDemoInquiries());
       })
       .catch((e) => toast.error(e instanceof Error ? e.message : "Could not load leads"));
   }, []);
 
-  const visible = rows.filter((l) => uni === "all" || l.university === uni);
+  const names = React.useMemo(() => Object.fromEntries(providers.map((item) => [item.id, item.name])), [providers]);
+  const scoped = clicks.filter((click) => (provider === "all" || click.provider_id === provider) && inRange(click.created_at, range));
+  const rows = scoped.map((click) => clickToLead(click, names[click.provider_id] ?? click.provider_id));
+  const visible = rows.filter((lead) => uni === "all" || lead.university === uni);
   const universities = React.useMemo(() => {
-    return ["all", ...Array.from(new Set(rows.map((l) => l.university).filter((u) => u && u !== "—")))];
-  }, [rows]);
-  const top = [...providers].sort((a, b) => b.leads - a.leads).slice(0, 6);
+    return ["all", ...Array.from(new Set(clicks.map((click) => click.school_name).filter((name): name is string => !!name)))];
+  }, [clicks]);
+  const visibleClicks = scoped.filter((click) => uni === "all" || (click.school_name ?? "—") === uni);
+  const top = providers
+    .map((item) => ({ ...item, leads: visibleClicks.filter((click) => click.provider_id === item.id).length }))
+    .filter((item) => item.leads > 0)
+    .sort((a, b) => b.leads - a.leads)
+    .slice(0, 6);
+  const chart =
+    uni === "all" && provider === "all" && range === "12w" && leadsTrend.length
+      ? leadsTrend
+      : chartFromClicks(visibleClicks, range);
 
   return (
     <PageContainer>
       <PageHeader
         eyebrow="Insights"
         title="Leads"
-        description="Every provider click is a lead event: student, provider, milestone, university, timestamp."
+        description="Website enquiries from the contact form, plus provider clicks."
         actions={
-          <Button size="sm" variant="ink" onClick={() => toast.success("Export ready", { description: `leads_export.csv · ${rows.length} rows` })}>
+          <Button size="sm" variant="ink" onClick={() => {
+            downloadFile(
+              "leads.csv",
+              toCsv([["Student", "University", "Provider", "Milestone", "Clicked"], ...visible.map((row) => [row.student, row.university, row.provider, row.milestone, row.clicked])]),
+              "text/csv",
+            );
+          }}>
             <Download className="size-4" /> Export CSV
           </Button>
         }
       />
+
+      <div className="mt-6 overflow-hidden rounded-2xl border bg-white">
+        <div className="border-b px-5 py-3">
+          <div className="text-[13.5px] font-semibold">Website enquiries</div>
+          <p className="mt-0.5 text-[12px] text-muted-foreground">Each contact form submission gets a number, a confirmation to the sender, and a copy to info@afteradmit.com.</p>
+        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Enquiry</TableHead>
+              <TableHead>Name</TableHead>
+              <TableHead>Email</TableHead>
+              <TableHead>Organization</TableHead>
+              <TableHead>Topic</TableHead>
+              <TableHead>Received</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {enquiries.map((row) => (
+              <TableRow key={row.id}>
+                <TableCell className="font-mono text-[12px] font-semibold">{row.reference}</TableCell>
+                <TableCell className="font-medium">{row.name}</TableCell>
+                <TableCell className="text-muted-foreground">{row.email}</TableCell>
+                <TableCell>{row.organization}</TableCell>
+                <TableCell><Badge variant="outline" className="capitalize">{row.topic}</Badge></TableCell>
+                <TableCell className="tabular text-muted-foreground">{new Date(row.created_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</TableCell>
+              </TableRow>
+            ))}
+            {enquiries.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={6} className="py-10 text-center text-[13px] text-muted-foreground">
+                  No website enquiries yet.
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </div>
 
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <Filter className="size-4 text-subtle" />
@@ -127,7 +212,7 @@ export default function LeadsPage() {
             ))}
           </SelectContent>
         </Select>
-        <Select defaultValue="all">
+        <Select value={provider} onValueChange={setProvider}>
           <SelectTrigger size="sm" className="w-[170px]">
             <SelectValue />
           </SelectTrigger>
@@ -140,14 +225,13 @@ export default function LeadsPage() {
             ))}
           </SelectContent>
         </Select>
-        <Select defaultValue="12w">
+        <Select value={range} onValueChange={(value) => setRange(value as "7d" | "12w")}>
           <SelectTrigger size="sm" className="w-[150px]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="7d">Last 7 days</SelectItem>
             <SelectItem value="12w">Last 12 weeks</SelectItem>
-            <SelectItem value="custom">Custom range…</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -161,7 +245,7 @@ export default function LeadsPage() {
           <CardContent className="pl-1 pr-5 pt-4">
             <div className="h-[230px]">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={leadsTrend.length ? leadsTrend : [{ d: "—", leads: 0 }]} margin={{ top: 6, right: 0, left: 0, bottom: 0 }}>
+                <BarChart data={chart.length ? chart : [{ d: "—", leads: 0 }]} margin={{ top: 6, right: 0, left: 0, bottom: 0 }}>
                   <CartesianGrid vertical={false} stroke="#f0f0f2" />
                   <XAxis dataKey="d" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: "#a1a1aa" }} />
                   <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: "#a1a1aa" }} width={34} />

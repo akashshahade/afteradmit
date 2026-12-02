@@ -11,10 +11,18 @@ export type SendEmailInput = {
 
 export type SendEmailResult = { ok: true; id: string } | { ok: false; error: string };
 
+/** Gmail shows the address local-part ("invites") when From has no display name. */
+function withDisplayName(from: string) {
+  const trimmed = from.trim();
+  if (!trimmed || trimmed.includes("<")) return trimmed;
+  return `AfterAdmit <${trimmed}>`;
+}
+
 /** Server-only Resend sender. Fails closed when the API key is missing. */
 export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
   const apiKey = process.env.RESEND_API_KEY;
-  const from = input.from ?? process.env.RESEND_FROM_INVITES;
+  const rawFrom = input.from ?? process.env.RESEND_FROM_INVITES;
+  const from = rawFrom ? withDisplayName(rawFrom) : rawFrom;
   if (!apiKey || !from) {
     return { ok: false, error: "Email is not configured" };
   }

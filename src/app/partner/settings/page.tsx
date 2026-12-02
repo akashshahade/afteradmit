@@ -10,16 +10,13 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Skeleton } from "@/components/ui/skeleton";
 import { PageContainer, PageHeader } from "@/components/shell/app-shell";
-import { createClient } from "@/lib/supabase/client";
-import { displayName, initials, type Profile } from "@/lib/auth-profile";
+import { LogoLoader } from "@/components/brand/logo";
 import { getMyPartnerOrg, updatePartnerOrg, type PartnerOrg } from "@/lib/partner-live";
+import { AccountCard } from "@/components/account/account-card";
 
 export default function PartnerSettings() {
   const [org, setOrg] = React.useState<PartnerOrg | null>(null);
-  const [profile, setProfile] = React.useState<Profile | null>(null);
   const [companyName, setCompanyName] = React.useState("");
   const [contactEmail, setContactEmail] = React.useState("");
   const [loading, setLoading] = React.useState(true);
@@ -28,17 +25,10 @@ export default function PartnerSettings() {
   React.useEffect(() => {
     void (async () => {
       try {
-        const supabase = createClient();
-        const [orgRow, profileRes] = await Promise.all([
-          getMyPartnerOrg(),
-          supabase.rpc("get_my_profile"),
-        ]);
-        if (profileRes.error) throw profileRes.error;
-        const row = (Array.isArray(profileRes.data) ? profileRes.data[0] : profileRes.data) as Profile | null;
+        const orgRow = await getMyPartnerOrg();
         setOrg(orgRow);
-        setProfile(row);
         setCompanyName(orgRow?.name ?? "");
-        setContactEmail(orgRow?.contact_email ?? row?.email ?? "");
+        setContactEmail(orgRow?.contact_email ?? "");
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Could not load settings");
       } finally {
@@ -65,14 +55,7 @@ export default function PartnerSettings() {
 
   const orgInitials = companyName.slice(0, 2).toUpperCase() || "PA";
 
-  if (loading) {
-    return (
-      <PageContainer className="max-w-[920px]">
-        <PageHeader eyebrow="Company" title="Company profile" description="Loading…" />
-        <Skeleton className="mt-7 h-[360px] rounded-2xl" />
-      </PageContainer>
-    );
-  }
+  if (loading) return <LogoLoader className="min-h-[70vh]" />;
 
   return (
     <PageContainer className="max-w-[920px]">
@@ -115,20 +98,9 @@ export default function PartnerSettings() {
         </div>
       </section>
 
-      {profile && (
-        <section className="mt-5 rounded-2xl border bg-white">
-          <div className="border-b px-6 py-4 text-[14.5px] font-semibold">Your account</div>
-          <div className="flex items-center gap-3 px-6 py-4">
-            <Avatar>
-              <AvatarFallback className="bg-primary text-white">{initials(profile)}</AvatarFallback>
-            </Avatar>
-            <div>
-              <div className="text-[13px] font-medium">{displayName(profile)}</div>
-              <div className="text-[12px] text-muted-foreground">{profile.email}</div>
-            </div>
-          </div>
-        </section>
-      )}
+      <div className="mt-5">
+        <AccountCard />
+      </div>
 
       <section className="mt-5 rounded-2xl border bg-white">
         <div className="border-b px-6 py-4 text-[14.5px] font-semibold">Notifications</div>

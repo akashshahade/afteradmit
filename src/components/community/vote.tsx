@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { ChevronDown, ChevronUp } from "lucide-react";
 
 import { cn, compactNumber } from "@/lib/utils";
-import { voteOnPost } from "@/lib/community-live";
+import { voteOnComment, voteOnPost } from "@/lib/community-live";
 
 export function useVote(initial: number) {
   const [vote, setVote] = React.useState<1 | -1 | 0>(0);
@@ -99,15 +99,20 @@ export function VotePill({
   );
 }
 
-export function VoteInline({ initial }: { initial: number }) {
+export function VoteInline({ initial, commentId }: { initial: number; commentId?: string }) {
   const { vote, score, up, down } = useVote(initial);
+  const cast = (next: 1 | -1, apply: () => void) => {
+    apply();
+    if (!commentId) return;
+    void voteOnComment(commentId, next).catch((err) => toast.error(err instanceof Error ? err.message : "Could not vote"));
+  };
   return (
     <div className="inline-flex items-center">
-      <button aria-label="Upvote" onClick={up} className={cn("rounded-md p-1 transition-colors hover:bg-muted", vote === 1 ? "text-primary" : "text-muted-foreground hover:text-primary")}>
+      <button aria-label="Upvote" onClick={() => cast(1, up)} className={cn("rounded-md p-1 transition-colors hover:bg-muted", vote === 1 ? "text-primary" : "text-muted-foreground hover:text-primary")}>
         <ChevronUp className="size-4" strokeWidth={2.4} />
       </button>
       <span className={cn("tabular min-w-4 text-center text-[12px] font-semibold", vote === 1 ? "text-primary" : "text-foreground")}>{compactNumber(score)}</span>
-      <button aria-label="Downvote" onClick={down} className={cn("rounded-md p-1 transition-colors hover:bg-muted", vote === -1 ? "text-ink" : "text-muted-foreground hover:text-ink")}>
+      <button aria-label="Downvote" onClick={() => cast(-1, down)} className={cn("rounded-md p-1 transition-colors hover:bg-muted", vote === -1 ? "text-ink" : "text-muted-foreground hover:text-ink")}>
         <ChevronDown className="size-4" strokeWidth={2.4} />
       </button>
     </div>

@@ -66,6 +66,7 @@ export default function MarketplacePage() {
       </div>
 
       {loading && <p className="mt-8 text-center text-[13px] text-muted-foreground">Loading providers…</p>}
+      {!loading && list.length === 0 && <p className="mt-8 text-center text-[13px] text-muted-foreground">No providers are listed yet.</p>}
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {list.map((p) => {
@@ -114,7 +115,7 @@ export default function MarketplacePage() {
               )}
 
               <div className="mt-auto pt-4">
-                <Button variant="outline" className="w-full group-hover:border-ink group-hover:bg-ink group-hover:text-white" onClick={() => setLeaving(p)}>
+                <Button variant="outline" className="w-full hover:border-primary hover:bg-primary hover:text-white" onClick={() => setLeaving(p)}>
                   Visit {p.name.split(" ")[0]} <ArrowUpRight className="size-4" />
                 </Button>
               </div>
@@ -152,8 +153,13 @@ export default function MarketplacePage() {
                     } catch {
                       // still open provider even if click logging fails
                     }
-                    window.open(`/go/${leaving.id}?ref=afteradmit&s=ucla`, "_blank", "noopener");
-                    toast(`Opened ${leaving.name} in a new tab`, { description: "Visit recorded" });
+                    if (!/^https?:\/\//i.test(leaving.url)) {
+                      toast.error(`${leaving.name} has no website on file yet`);
+                      setLeaving(null);
+                      return;
+                    }
+                    window.open(leaving.url, "_blank", "noopener");
+                    toast(`Opened ${leaving.name} in a new tab`);
                     setLeaving(null);
                   })();
                 }}

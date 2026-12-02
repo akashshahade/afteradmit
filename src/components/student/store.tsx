@@ -3,7 +3,9 @@
 import * as React from "react";
 import { toast } from "sonner";
 
-import { isOverdue, school as schoolDefaults, type Milestone, type MilestoneStatus } from "@/lib/data";
+import { isOverdue, stages, type Milestone, type MilestoneStatus } from "@/lib/data";
+import { scheduleMilestones } from "@/lib/schedule";
+import { celebrateStage } from "@/components/student/stage-confetti";
 import { createClient } from "@/lib/supabase/client";
 import {
   answersFromProfile,
@@ -15,6 +17,7 @@ import {
   type ProgressRow,
 } from "@/lib/student-progress";
 import type { Profile } from "@/lib/auth-profile";
+import { PROFILE_EVENT, type ProfileSyncDetail } from "@/lib/profile-sync";
 import type { ProgramDates } from "@/lib/university-batches";
 
 type StudentStore = {
@@ -35,6 +38,16 @@ type StudentStore = {
 };
 
 const Ctx = React.createContext<StudentStore | null>(null);
+
+function noteStageFinish(before: Milestone[], after: Milestone[], id: string) {
+  const item = after.find((milestone) => milestone.id === id);
+  const prev = before.find((milestone) => milestone.id === id);
+  if (!item || item.status !== "done" || prev?.status === "done") return;
+  const group = after.filter((milestone) => milestone.stage === item.stage && milestone.status !== "not_applicable");
+  if (!group.length || group.some((milestone) => milestone.status !== "done")) return;
+  const name = stages.find((stage) => stage.id === item.stage)?.name ?? "This stage";
+  celebrateStage(name);
+}
 
 async function persistAll(list: Milestone[]) {
   const supabase = createClient();
@@ -82,20 +95,7 @@ export function StudentStoreProvider({ children }: { children: React.ReactNode }
     setProfile(prof);
 
     const datesRow = (Array.isArray(datesData) ? datesData[0] : datesData) as ProgramDates | null;
-    setProgramDates(
-      datesRow ?? {
-        batch_id: "",
-        batch_name: schoolDefaults.term,
-        program: schoolDefaults.program,
-        school_name: schoolDefaults.name,
-        program_start: schoolDefaults.dates.programStart,
-        orientation_date: schoolDefaults.dates.orientation,
-        deposit_deadline: schoolDefaults.dates.depositDeadline,
-        housing_deadline: schoolDefaults.dates.housingDeadline,
-        health_form_deadline: schoolDefaults.dates.healthFormDeadline,
-        insurance_waiver_deadline: schoolDefaults.dates.insuranceWaiverDeadline,
-      },
-    );
+    setProgramDates(datesRow?.program_start ? datesRow : null);
 
     const { data: rows, error } = await supabase
       .from("milestone_progress")
@@ -116,13 +116,50 @@ export function StudentStoreProvider({ children }: { children: React.ReactNode }
     if (rows?.length) {
       list = mergeProgress(list, rows as ProgressRow[]);
     }
-    setMilestones(list);
+    const { data: catalog } = await supabase.rpc("list_catalog");
+    if (Array.isArray(catalog)) {
+      const byId = new Map(
+        (catalog as { milestone_id: string; title: string | null; description: string | null; why: string | null; enabled: boolean }[]).map(
+          (row) => [row.milestone_id, row],
+        ),
+      );
+      list = list.map((milestone) => {
+        const row = byId.get(milestone.id);
+        if (!row) return milestone;
+        return {
+          ...milestone,
+          title: row.title || milestone.title,
+          description: row.description || milestone.description,
+          why: row.why || milestone.why,
+          status: row.enabled === false ? "not_applicable" : milestone.status,
+        };
+      });
+    }
+    setMilestones(scheduleMilestones(list, datesRow));
     setReady(true);
   }, []);
 
   React.useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  React.useEffect(() => {
+    const onProfile = (event: Event) => {
+      const detail = (event as CustomEvent<ProfileSyncDetail>).detail;
+      setProfile((current) =>
+        current
+          ? {
+              ...current,
+              avatar_url: detail.avatarUrl === undefined ? current.avatar_url : detail.avatarUrl,
+              first_name: detail.firstName ?? current.first_name,
+              last_name: detail.lastName ?? current.last_name,
+            }
+          : current,
+      );
+    };
+    window.addEventListener(PROFILE_EVENT, onProfile);
+    return () => window.removeEventListener(PROFILE_EVENT, onProfile);
+  }, []);
 
   const setStatus = React.useCallback((id: string, status: MilestoneStatus) => {
     setMilestones((ms) => {
@@ -137,6 +174,7 @@ export function StudentStoreProvider({ children }: { children: React.ReactNode }
           : m,
       );
       void persistAll(next);
+      noteStageFinish(ms, next, id);
       return next;
     });
   }, []);
@@ -163,6 +201,7 @@ export function StudentStoreProvider({ children }: { children: React.ReactNode }
         };
       });
       void persistAll(next);
+      noteStageFinish(ms, next, id);
       return next;
     });
   }, []);

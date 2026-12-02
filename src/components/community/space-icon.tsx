@@ -45,7 +45,9 @@ export function SpaceIcon({ community, size = 20, shape = "rounded", className }
       }}
     >
       {big && <span aria-hidden className="absolute -right-[18%] -top-[18%] size-[70%] rounded-full bg-white/10" />}
-      {community.logo === "ucla" && big ? (
+      {community.avatarUrl ? (
+        <img src={community.avatarUrl} alt="" className="absolute inset-0 size-full object-cover" />
+      ) : community.logo === "ucla" && big ? (
         <UclaLettering className="relative w-[64%] translate-x-[1px]" />
       ) : (
         <Icon className="relative" style={{ width: size * 0.5, height: size * 0.5 }} strokeWidth={big ? 1.75 : 2.25} />

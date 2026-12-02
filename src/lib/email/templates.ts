@@ -15,6 +15,24 @@ function esc(s: string) {
     .replace(/"/g, "&quot;");
 }
 
+function confetti() {
+  const bits: { color: string; w: number; h: number; radius: string }[] = [
+    { color: "#ff4500", w: 8, h: 8, radius: "2px" },
+    { color: "#18181b", w: 5, h: 10, radius: "1px" },
+    { color: "#f59e0b", w: 7, h: 7, radius: "50%" },
+    { color: "#ff4500", w: 4, h: 9, radius: "1px" },
+    { color: "#18181b", w: 8, h: 5, radius: "2px" },
+    { color: "#fb923c", w: 6, h: 6, radius: "50%" },
+    { color: "#ff4500", w: 5, h: 8, radius: "1px" },
+  ];
+  const cells = bits
+    .map(
+      (bit) => `<td width="${bit.w}" height="${bit.h}" bgcolor="${bit.color}" style="width:${bit.w}px;height:${bit.h}px;background:${bit.color};border-radius:${bit.radius};font-size:1px;line-height:1px;">&nbsp;</td><td width="6" style="width:6px;font-size:1px;line-height:1px;">&nbsp;</td>`,
+    )
+    .join("");
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px 0;"><tr>${cells}</tr></table>`;
+}
+
 function detailBox(rows: { label: string; value: string }[]) {
   const valid = rows.filter((r) => r.value.trim());
   if (!valid.length) return "";
@@ -40,7 +58,7 @@ function layout(opts: {
   cta?: { label: string; url: string };
   footnote?: string;
 }) {
-  const logoUrl = `${assetOrigin()}/apple-icon`;
+  const logoUrl = `${assetOrigin()}/afteradmit-logo.png`;
   const cta = opts.cta
     ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 6px 0;">
         <tr><td style="border-radius:10px;background:#18181b;">
@@ -71,14 +89,7 @@ function layout(opts: {
         <!-- Subtle brand top accent -->
         <!-- Header with official AfterAdmit logo mark + wordmark -->
         <tr><td style="padding:28px 32px 20px 32px;border-bottom:1px solid #f4f4f5;">
-          <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-            <td style="vertical-align:middle;">
-              <img src="${esc(logoUrl)}" width="30" height="30" alt="AfterAdmit" style="display:block;width:30px;height:30px;border-radius:8px;border:0;"/>
-            </td>
-            <td style="padding-left:10px;vertical-align:middle;font-family:${FONT};font-size:17px;font-weight:700;letter-spacing:-0.03em;color:#18181b;">
-              After<span style="color:#ff4500;">Admit</span>
-            </td>
-          </tr></table>
+          <img src="${esc(logoUrl)}" width="168" height="32" alt="AfterAdmit" style="display:block;width:168px;height:32px;border:0;"/>
         </td></tr>
 
         <!-- Body -->
@@ -111,6 +122,7 @@ export function inviteEmail(input: {
   program?: string | null;
   intake?: string | null;
   inviteUrl: string;
+  inviteCode?: string | null;
   expiresAt?: string | null;
 }) {
   const first = input.firstName.trim() || "there";
@@ -123,44 +135,57 @@ export function inviteEmail(input: {
     { label: "University", value: school },
     { label: "Program", value: input.program?.trim() || "" },
     { label: "Intake", value: input.intake?.trim() || "" },
+    { label: "Invite code", value: input.inviteCode?.trim() || "" },
   ]);
 
   const body = `
+    ${confetti()}
     <p style="margin:0 0 12px 0;font-family:${FONT};font-size:15px;line-height:24px;color:#121214;">Hi ${esc(first)},</p>
-    <p style="margin:0 0 6px 0;font-family:${FONT};font-size:15px;line-height:24px;color:#3f3f46;"><strong>${esc(school)}</strong> has invited you to AfterAdmit — your personal pre-arrival roadmap with deadlines, visa &amp; housing guidance, vetted providers, and your incoming classmates.</p>
+    <p style="margin:0 0 12px 0;font-family:${FONT};font-size:15px;line-height:24px;color:#3f3f46;"><strong>Congratulations — you got in.</strong> ${esc(school)} has admitted you, and your place on AfterAdmit is ready.</p>
+    <p style="margin:0 0 6px 0;font-family:${FONT};font-size:15px;line-height:24px;color:#3f3f46;">From here you get a personal pre-arrival roadmap with deadlines, visa &amp; housing guidance, vetted providers, and your incoming classmates.</p>
     ${details}
   `;
 
-  const footnote = expires
-    ? `This personal invite link expires on ${esc(expires)}. If you didn't expect this email, you can safely ignore it.`
-    : "If you didn't expect this email, you can safely ignore it.";
+  const footnote = [
+    input.inviteCode?.trim()
+      ? `Your invite code is ${esc(input.inviteCode.trim())}. If the button does not open, go to afteradmit.vercel.app/invite and paste the code.`
+      : "",
+    expires
+      ? `This personal invite expires on ${esc(expires)}. If you didn't expect this email, you can safely ignore it.`
+      : "If you didn't expect this email, you can safely ignore it.",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   const html = layout({
-    preheader: `${school} invited you to AfterAdmit`,
-    eyebrow: "University Invite",
-    heading: `Welcome to ${school} on AfterAdmit`,
+    preheader: `Congratulations — ${school} admitted you`,
+    eyebrow: "You're in",
+    heading: `Congratulations, ${first}`,
     body,
-    cta: { label: "Accept invite & create account", url: input.inviteUrl },
+    cta: { label: "Claim your place", url: input.inviteUrl },
     footnote,
   });
 
   const text = [
     `Hi ${first},`,
     "",
-    `${school} has invited you to AfterAdmit — your personal path from admit to arrival.`,
+    `Congratulations — you got in. ${school} has admitted you, and your place on AfterAdmit is ready.`,
+    "Your pre-arrival roadmap, deadlines, visa and housing guidance, and classmates are waiting.",
     input.program ? `Program: ${input.program}` : "",
     input.intake ? `Intake: ${input.intake}` : "",
     "",
-    `Accept your invite: ${input.inviteUrl}`,
+    `Claim your place: ${input.inviteUrl}`,
+    input.inviteCode?.trim() ? `Invite code: ${input.inviteCode.trim()}` : "",
+    input.inviteCode?.trim() ? "Or open afteradmit.vercel.app/invite and paste that code." : "",
     expires ? `This invite link expires on ${expires}.` : "",
     "",
-    "Questions? Reply to this email or write to info@afteradmit.com",
+    "This message was sent automatically. Please do not reply. Questions: info@afteradmit.com",
   ]
     .filter(Boolean)
     .join("\n");
 
   return {
-    subject: `${school} invited you to AfterAdmit`,
+    subject: `Congratulations — you're in at ${school}`,
     html,
     text,
   };
@@ -173,39 +198,47 @@ export function accessDecisionEmail(input: {
   approved: boolean;
   reason?: string | null;
   loginUrl: string;
+  reference?: string | null;
 }) {
   const first = (input.firstName ?? "").trim() || "there";
   const org = input.orgName.trim() || "your organization";
 
   if (input.approved) {
+    const arn = input.reference?.trim() || "";
     const details = detailBox([
+      { label: "ARN", value: arn },
       { label: "Organization", value: org },
       { label: "Workspace", value: input.roleLabel },
-      { label: "Status", value: "Approved & active" },
     ]);
     const body = `
+      ${confetti()}
       <p style="margin:0 0 12px 0;font-family:${FONT};font-size:15px;line-height:24px;color:#121214;">Hi ${esc(first)},</p>
-      <p style="margin:0 0 6px 0;font-family:${FONT};font-size:15px;line-height:24px;color:#3f3f46;">Welcome aboard. Your <strong>${esc(input.roleLabel)}</strong> workspace for <strong>${esc(org)}</strong> is verified and ready. Sign in to invite your class, set up your first batch, and start the term.</p>
+      <p style="margin:0 0 12px 0;font-family:${FONT};font-size:15px;line-height:24px;color:#3f3f46;"><strong>Welcome aboard.</strong> ${esc(org)} is approved, and your workspace is open.</p>
+      <p style="margin:0 0 6px 0;font-family:${FONT};font-size:15px;line-height:24px;color:#3f3f46;">This is the good part. Sign in, add the programs you offer, create the first class, and invite your students. They join from the email you send. No extra approval from us.</p>
       ${details}
     `;
     const html = layout({
-      preheader: `Your AfterAdmit ${input.roleLabel.toLowerCase()} access is approved`,
-      eyebrow: "Access Approved",
-      heading: "Your workspace is ready",
+      preheader: `${org} is live on AfterAdmit`,
+      eyebrow: "You're in",
+      heading: "Welcome aboard",
       body,
-      cta: { label: "Sign in to AfterAdmit", url: input.loginUrl },
-      footnote: "Need help onboarding your team or uploading your first student cohort? Simply reply to this email.",
+      cta: { label: "Open your workspace", url: input.loginUrl },
+      footnote: "Questions go to info@afteradmit.com. This mailbox is not monitored.",
     });
     const text = [
       `Hi ${first},`,
       "",
-      `Your ${input.roleLabel} access for ${org} on AfterAdmit has been approved.`,
+      `Welcome aboard. ${org} is approved, and your ${input.roleLabel} workspace is open.`,
+      arn ? `ARN: ${arn}` : "",
+      "Sign in, add your programs, create the first class, and invite your students.",
       "",
-      `Sign in: ${input.loginUrl}`,
+      `Open your workspace: ${input.loginUrl}`,
       "",
-      "Questions? Reply to this email or write to info@afteradmit.com",
-    ].join("\n");
-    return { subject: `Approved: ${org} on AfterAdmit`, html, text };
+      "Questions: info@afteradmit.com. Please do not reply to this email.",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    return { subject: `Welcome aboard — ${org} is live on AfterAdmit`, html, text };
   }
 
   const details = detailBox([
@@ -251,8 +284,14 @@ export function accessRequestReceivedEmail(input: {
   const first = (input.firstName ?? "").trim() || "there";
   const org = input.orgName.trim() || "your organization";
 
+  const arn = input.reference?.trim() || "";
+  const arnBlock = arn
+    ? `<p style="margin:16px 0 0 0;font-family:${FONT};font-size:12px;line-height:18px;letter-spacing:0.06em;text-transform:uppercase;color:#6e6e76;">Your ARN</p>
+       <p style="margin:2px 0 0 0;font-family:${FONT};font-size:22px;line-height:28px;font-weight:600;letter-spacing:0.04em;color:#18181b;">${esc(arn)}</p>
+       <p style="margin:4px 0 0 0;font-family:${FONT};font-size:13px;line-height:20px;color:#6e6e76;">Keep this number. AfterAdmit uses the same ARN to track your request.</p>`
+    : "";
   const details = detailBox([
-    { label: "Request no.", value: input.reference?.trim() || "" },
+    { label: "ARN", value: arn },
     { label: "Organization", value: org },
     { label: "Workspace", value: input.roleLabel },
     { label: "Status", value: "Pending verification" },
@@ -261,6 +300,7 @@ export function accessRequestReceivedEmail(input: {
   const body = `
     <p style="margin:0 0 12px 0;font-family:${FONT};font-size:15px;line-height:24px;color:#121214;">Hi ${esc(first)},</p>
     <p style="margin:0 0 6px 0;font-family:${FONT};font-size:15px;line-height:24px;color:#3f3f46;">We received your onboarding request for <strong>${esc(org)}</strong>. To protect admitted students, our team verifies every organization manually before granting access.</p>
+    ${arnBlock}
     ${details}
   `;
 
@@ -276,14 +316,118 @@ export function accessRequestReceivedEmail(input: {
     `Hi ${first},`,
     "",
     `We received your ${input.roleLabel} access request for ${org} on AfterAdmit.`,
+    input.reference?.trim() ? `Your ARN is ${input.reference.trim()}. AfterAdmit uses this number to track the request.` : "",
     "To protect admitted students, our team verifies every organization manually. We'll email you as soon as your workspace is approved.",
     "",
-    "Questions? Reply to this email or write to info@afteradmit.com",
+    "Questions: info@afteradmit.com. Please do not reply to this email.",
   ].join("\n");
 
   return {
     subject: `We received your AfterAdmit request for ${org}`,
     html,
     text,
+  };
+}
+
+const TOPIC_LABEL: Record<string, string> = {
+  university: "University demo",
+  student: "Student",
+  partner: "Partner",
+  press: "Press",
+};
+
+export function inquiryConfirmationEmail(input: { name: string; reference: string; topic: string }) {
+  const kind = TOPIC_LABEL[input.topic] ?? "Inquiry";
+  const first = input.name.trim().split(/\s+/)[0] || "there";
+  const body = `
+    <p style="margin:0 0 12px 0;font-family:${FONT};font-size:15px;line-height:24px;color:#121214;">Thanks, ${esc(first)}. We have your ${esc(kind.toLowerCase())} message.</p>
+    <p style="margin:0;font-family:${FONT};font-size:15px;line-height:24px;color:#3f3f46;">Your enquiry number is <strong style="color:#18181b;">${esc(input.reference)}</strong>. Our team will connect with you shortly. Keep this number if you write to us again.</p>
+    ${detailBox([
+      { label: "Enquiry", value: input.reference },
+      { label: "Support", value: "info@afteradmit.com" },
+    ])}
+  `;
+  return {
+    subject: `We received your message — ${input.reference}`,
+    html: layout({
+      preheader: `Our team will connect with you shortly. Your enquiry number is ${input.reference}.`,
+      eyebrow: "AfterAdmit",
+      heading: "We've got your message",
+      body,
+      footnote: "Questions go to info@afteradmit.com. Please include your enquiry number.",
+    }),
+    text: [
+      `Thanks, ${first}. We have your message.`,
+      "",
+      `Enquiry number: ${input.reference}`,
+      "Our team will connect with you shortly.",
+      "",
+      "Support: info@afteradmit.com",
+    ].join("\n"),
+  };
+}
+
+export function demoInquiryEmail(input: {
+  topic: string;
+  name: string;
+  email: string;
+  organization: string;
+  detail?: string | null;
+  message: string;
+  adminUrl: string;
+  reference: string;
+}) {
+  const kind = TOPIC_LABEL[input.topic] ?? "Inquiry";
+  const details = detailBox([
+    { label: "Enquiry", value: input.reference },
+    { label: "From", value: input.name },
+    { label: "Email", value: input.email },
+    { label: "Organization", value: input.organization },
+    { label: "Detail", value: input.detail ?? "" },
+    { label: "Topic", value: kind },
+  ]);
+  const body = `
+    <p style="margin:0 0 12px 0;font-family:${FONT};font-size:15px;line-height:24px;color:#121214;">A new ${esc(kind.toLowerCase())} request is waiting.</p>
+    <p style="margin:0;font-family:${FONT};font-size:15px;line-height:24px;color:#3f3f46;">${esc(input.message)}</p>
+    ${details}
+  `;
+  return {
+    subject: `${input.reference} — ${kind} — ${input.organization}`,
+    html: layout({
+      preheader: `${input.name} from ${input.organization} sent a message.`,
+      eyebrow: "AfterAdmit",
+      heading: "New conversation request",
+      body,
+      cta: { label: "Open in admin", url: input.adminUrl },
+      footnote: "Reply goes to the person who wrote in. This notice was sent automatically.",
+    }),
+    text: [
+      `${input.reference}`,
+      `${kind} from ${input.name} <${input.email}>`,
+      input.organization,
+      input.detail ?? "",
+      "",
+      input.message,
+      "",
+      `Open in admin: ${input.adminUrl}`,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  };
+}
+
+export function staffInviteEmail(input: { place: string; inviteUrl: string }) {
+  const body = `<p style="margin:0;font-family:${FONT};font-size:15px;line-height:24px;color:#3f3f46;">You've been invited to ${esc(input.place)} on AfterAdmit. Accept the invite to set your password and open the workspace.</p>`;
+  return {
+    subject: `You're invited to ${input.place}`,
+    html: layout({
+      preheader: `Join ${input.place} on AfterAdmit`,
+      eyebrow: "Invitation",
+      heading: `Join ${input.place}`,
+      body,
+      cta: { label: "Accept invite", url: input.inviteUrl },
+      footnote: "This message was sent automatically by AfterAdmit. Please do not reply to this email.",
+    }),
+    text: `You're invited to ${input.place} on AfterAdmit.\n\nAccept: ${input.inviteUrl}\n\nPlease do not reply to this email.`,
   };
 }

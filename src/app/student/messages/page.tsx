@@ -27,6 +27,7 @@ import {
   classmateToMember,
   listClassmates,
   loadConversations,
+  markConversationRead,
   sendDirectMessage,
   startConversation,
   type Classmate,
@@ -59,8 +60,8 @@ export default function MessagesPage() {
       const list = await loadConversations(user.id);
       setConvos(list);
       setActiveId((cur) => cur ?? list[0]?.id ?? null);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not load messages");
+    } catch {
+      setConvos([]);
     } finally {
       setLoading(false);
     }
@@ -100,8 +101,8 @@ export default function MessagesPage() {
     setPickerOpen(true);
     try {
       setClassmates(await listClassmates());
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not load classmates");
+    } catch {
+      setClassmates([]);
     }
   };
 
@@ -157,6 +158,7 @@ export default function MessagesPage() {
                     setActiveId(c.id);
                     setMobileChat(true);
                     setConvos((cs) => cs.map((x) => (x.id === c.id ? { ...x, unread: 0 } : x)));
+                    void markConversationRead(c.id);
                   }}
                   className={cn("flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition-colors", on ? "bg-muted" : "hover:bg-[#fafafa]")}
                 >
@@ -207,8 +209,21 @@ export default function MessagesPage() {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => toast("Mute coming soon")}>Mute</DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => toast("Report sent to AfterAdmit")}>Report</DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      void (async () => {
+                        const supabase = createClient();
+                        const { error } = await supabase.rpc("create_my_request", {
+                          p_subject: `Report a conversation with ${other.name}`,
+                          p_body: `Please review my messages with ${other.name}.`,
+                        });
+                        if (error) toast.error(error.message);
+                        else toast.success("Report sent", { description: "It is in Support requests." });
+                      })();
+                    }}
+                  >
+                    Report
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
@@ -261,15 +276,27 @@ export default function MessagesPage() {
       </div>
 
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
-        <DialogContent className="sm:max-w-[420px]">
+        <DialogContent className="sm:max-w-[440px]">
           <DialogHeader>
             <DialogTitle>New message</DialogTitle>
             <DialogDescription>Start a chat with someone in your admitted class.</DialogDescription>
           </DialogHeader>
-          <ul className="max-h-[360px] space-y-1 overflow-y-auto">
+          <svg viewBox="0 0 280 88" className="h-[72px] w-full" aria-hidden>
+            <g fill="none" stroke="#18181b" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="28" y="18" width="92" height="48" rx="14" />
+              <path d="M48 66 L42 78 L62 66" />
+              <circle cx="58" cy="42" r="2" fill="#18181b" stroke="none" />
+              <circle cx="74" cy="42" r="2" fill="#18181b" stroke="none" />
+              <circle cx="90" cy="42" r="2" fill="#ff4500" stroke="none" />
+              <rect x="150" y="22" width="100" height="46" rx="14" />
+              <path d="M214 68 L232 78 L220 68" />
+              <path d="M168 40 H220 M168 50 H204" />
+            </g>
+          </svg>
+          <ul className="max-h-[320px] space-y-1 overflow-y-auto">
             {classmates.length === 0 && (
-              <li className="py-8 text-center text-[13px] text-muted-foreground">
-                No other classmates have joined yet. Invite a friend with your school&apos;s invite link.
+              <li className="px-2 py-6 text-center text-[13.5px] leading-relaxed text-muted-foreground">
+                No other classmates have joined yet. When they accept their invite, they show up here.
               </li>
             )}
             {classmates.map((c) => {
