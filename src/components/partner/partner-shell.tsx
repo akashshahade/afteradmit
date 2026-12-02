@@ -44,7 +44,7 @@ export function PartnerShell({ children }: { children: React.ReactNode }) {
         const { data, error } = await supabase.rpc("get_my_profile");
         if (error) throw error;
         const row = (Array.isArray(data) ? data[0] : data) as Profile | null;
-        if (!hasPortalAccess(row, "partner")) {
+        if (!row || !hasPortalAccess(row, "partner")) {
           await supabase.auth.signOut();
           toast.error("Partner access required");
           router.replace("/login");
