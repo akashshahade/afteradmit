@@ -4,8 +4,8 @@ import * as React from "react";
 import { toast } from "sonner";
 import { Eye, EyeOff } from "lucide-react";
 
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { ProfileCover } from "@/components/account/profile-cover";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createClient } from "@/lib/supabase/client";
@@ -123,51 +123,41 @@ export function AccountCard() {
   return (
     <>
     <section className="overflow-hidden rounded-2xl border bg-white">
-      <div className="border-b px-6 py-4">
-        <h2 className="text-[14.5px] font-semibold tracking-tight">Your account</h2>
-        <p className="mt-0.5 text-[12.5px] text-muted-foreground">This is the name and login for your AfterAdmit workspace.</p>
-      </div>
-
-      <div className="flex flex-col gap-4 px-6 py-5 sm:flex-row sm:items-center">
-        <Avatar className="size-16">
-          <AvatarImage
-            src={photo || initialsAvatar(profile ? displayName(profile) : "AfterAdmit")}
-            alt=""
-            className="object-cover"
-          />
-          <AvatarFallback className="bg-ink text-[15px] text-white">{profile ? initials(profile) : "—"}</AvatarFallback>
-        </Avatar>
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[15px] font-semibold tracking-tight text-ink">{shownName}</div>
-          <p className="mt-0.5 truncate text-[12.5px] text-muted-foreground">{profile?.email ?? "Signed-in email"}</p>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <Label htmlFor="account-photo" className="inline-flex h-8 cursor-pointer items-center rounded-lg border px-3 text-[13px] font-medium hover:bg-muted">
-            {uploading ? "Uploading…" : photo ? "Change photo" : "Upload photo"}
-          </Label>
-          {photo ? (
-            <button
-              type="button"
-              className="inline-flex h-8 items-center rounded-lg px-2.5 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground"
+      <ProfileCover
+        seed={profile?.id || profile?.email || shownName}
+        name={shownName}
+        subtitle={profile?.email ?? "Signed-in email"}
+        photo={photo || initialsAvatar(profile ? displayName(profile) : "AfterAdmit")}
+        initials={profile ? initials(profile) : "—"}
+        actions={
+          <>
+            <Label htmlFor="account-photo" className="inline-flex h-8 cursor-pointer items-center rounded-lg border bg-white px-3 text-[13px] font-medium hover:bg-muted">
+              {uploading ? "Uploading…" : photo ? "Change photo" : "Upload photo"}
+            </Label>
+            {photo ? (
+              <button
+                type="button"
+                className="inline-flex h-8 items-center rounded-lg px-2.5 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                disabled={uploading}
+                onClick={() => void removePhoto()}
+              >
+                Remove
+              </button>
+            ) : null}
+            <input
+              id="account-photo"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="sr-only"
               disabled={uploading}
-              onClick={() => void removePhoto()}
-            >
-              Remove
-            </button>
-          ) : null}
-          <input
-            id="account-photo"
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            className="sr-only"
-            disabled={uploading}
-            onChange={(event) => {
-              void onPhoto(event.target.files?.[0]);
-              event.target.value = "";
-            }}
-          />
-        </div>
-      </div>
+              onChange={(event) => {
+                void onPhoto(event.target.files?.[0]);
+                event.target.value = "";
+              }}
+            />
+          </>
+        }
+      />
 
       <div className="border-t px-6 py-5">
         <div className="mb-4 flex items-start justify-between gap-3">

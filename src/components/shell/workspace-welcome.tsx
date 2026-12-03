@@ -8,10 +8,15 @@ import { Card, CardContent } from "@/components/ui/card";
 
 const WELCOME_MS = 2 * 24 * 60 * 60 * 1000;
 
-export function useWelcomeBanner(storageKey: string) {
+export function useWelcomeBanner(storageKey: string, options?: { always?: boolean }) {
+  const always = options?.always ?? false;
   const [open, setOpen] = React.useState(false);
 
   React.useEffect(() => {
+    if (always) {
+      setOpen(true);
+      return;
+    }
     try {
       const raw = localStorage.getItem(storageKey);
       if (!raw) {
@@ -25,21 +30,23 @@ export function useWelcomeBanner(storageKey: string) {
     } catch {
       setOpen(false);
     }
-  }, [storageKey]);
+  }, [always, storageKey]);
 
   const close = React.useCallback(() => {
-    try {
-      const raw = localStorage.getItem(storageKey);
-      const saved = raw ? (JSON.parse(raw) as { firstSeen?: number }) : {};
-      localStorage.setItem(
-        storageKey,
-        JSON.stringify({ firstSeen: saved.firstSeen ?? Date.now(), dismissed: true }),
-      );
-    } catch {
-      /* private mode */
+    if (!always) {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        const saved = raw ? (JSON.parse(raw) as { firstSeen?: number }) : {};
+        localStorage.setItem(
+          storageKey,
+          JSON.stringify({ firstSeen: saved.firstSeen ?? Date.now(), dismissed: true }),
+        );
+      } catch {
+        /* private mode */
+      }
     }
     setOpen(false);
-  }, [storageKey]);
+  }, [always, storageKey]);
 
   return { open, close };
 }

@@ -53,6 +53,7 @@ import { COUNTRIES } from "@/lib/countries";
 import { useStudent } from "@/components/student/store";
 import { createClient } from "@/lib/supabase/client";
 import { displayName, initials } from "@/lib/auth-profile";
+import { ProfileCover } from "@/components/account/profile-cover";
 import { initialsAvatar } from "@/lib/avatar";
 import { uploadAvatar } from "@/lib/storage";
 import { HandleField } from "@/components/account/handle-field";
@@ -772,31 +773,22 @@ function ProfileInner() {
   const tab = (tabs.find((t) => t.k === params.get("tab"))?.k ?? "profile") as Tab;
   const name = profile ? displayName(profile) : "Student";
   const handle = profile?.handle ? `@${profile.handle}` : "@student";
-  const color = profile?.avatar_color || "#FF4500";
   const av = profile ? initials(profile) : "ST";
 
   return (
     <PageContainer className="max-w-[1100px]">
-      <div className="flex items-center gap-4">
-        <Avatar className="size-14">
-          <AvatarImage src={profile?.avatar_url || initialsAvatar(name)} alt="" className="object-cover" />
-          <AvatarFallback className="text-[18px] text-white" style={{ background: color }}>
-            {av}
-          </AvatarFallback>
-        </Avatar>
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">{name}</h1>
-          <div className="text-[13px] text-muted-foreground">
-            {handle}
-            {profile?.school_name ? ` · ${profile.school_name}` : ""}
-            {profile?.program ? ` · ${profile.program}` : ""}
-            {profile?.intake ? ` · ${profile.intake}` : ""}
-          </div>
-        </div>
+      <div className="overflow-hidden rounded-2xl border bg-white">
+        <ProfileCover
+          seed={profile?.id || profile?.email || name}
+          name={name}
+          subtitle={[handle, profile?.school_name, profile?.program, profile?.intake].filter(Boolean).join(" · ")}
+          photo={profile?.avatar_url || initialsAvatar(name)}
+          initials={av}
+        />
       </div>
 
-      <div className="mt-6 grid gap-6 md:mt-8 md:grid-cols-[220px_1fr] md:gap-8">
-        <nav className="-mx-4 flex gap-1 overflow-x-auto px-4 scrollbar-none md:mx-0 md:flex-col md:overflow-visible md:px-0">
+      <div className="mt-6 flex flex-col gap-6 sm:flex-row sm:items-start">
+        <nav aria-label="Profile sections" className="flex w-full shrink-0 flex-col gap-0.5 sm:sticky sm:top-4 sm:max-h-[calc(100dvh-7rem)] sm:w-[210px] sm:overflow-y-auto">
           {tabs.map((t) => (
             <button
               key={t.k}

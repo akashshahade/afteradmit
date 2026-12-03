@@ -18,6 +18,7 @@ import { createClient } from "@/lib/supabase/client";
 import { DismissButton, useWelcomeBanner, WelcomeBanner } from "@/components/shell/workspace-welcome";
 import { inviteLinkPath } from "@/lib/invites";
 import { shareInviteLink } from "@/lib/share";
+import { isDemoAccount } from "@/lib/auth-profile";
 import { cn, formatDate } from "@/lib/utils";
 import type { AdmissionBatch } from "@/lib/university-batches";
 
@@ -54,7 +55,8 @@ const statusClass: Record<string, string> = {
 export default function UniversityOverviewPage() {
   const pathname = usePathname();
   const router = useRouter();
-  const welcome = useWelcomeBanner("aa-uni-welcome-v6");
+  const [demo, setDemo] = React.useState(false);
+  const welcome = useWelcomeBanner("aa-uni-welcome-v6", { always: demo });
   const [rows, setRows] = React.useState<InviteRow[]>([]);
   const [batches, setBatches] = React.useState<AdmissionBatch[]>([]);
   const [batchId, setBatchId] = React.useState<string>("all");
@@ -100,6 +102,14 @@ export default function UniversityOverviewPage() {
       setLoading(false);
     }
   }, [batchId]);
+
+  React.useEffect(() => {
+    const supabase = createClient();
+    void supabase.rpc("get_my_profile").then(({ data }) => {
+      const row = (Array.isArray(data) ? data[0] : data) as { email?: string } | null;
+      setDemo(isDemoAccount(row?.email));
+    });
+  }, []);
 
   React.useEffect(() => {
     void loadBatches();

@@ -43,6 +43,16 @@ export function hasPortalAccess(
   return profile.role === portal;
 }
 
+const DEMO_ACCOUNTS = new Set([
+  "adam.brooks@afteradmit.com",
+  "morgan.ellis@afteradmit.com",
+  "sam.parker@afteradmit.com",
+]);
+
+export function isDemoAccount(email?: string | null) {
+  return !!email && DEMO_ACCOUNTS.has(email.trim().toLowerCase());
+}
+
 export function displayName(profile: Pick<Profile, "first_name" | "last_name" | "email">) {
   const name = `${profile.first_name} ${profile.last_name}`.trim();
   return name || profile.email;

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { ArrowRight, CalendarDays, ChevronRight } from "lucide-react";
 
 import { cn, formatDate } from "@/lib/utils";
@@ -12,7 +13,8 @@ import { PageContainer } from "@/components/shell/app-shell";
 import { DismissButton, useWelcomeBanner, WelcomeBanner } from "@/components/shell/workspace-welcome";
 import { useStudent } from "@/components/student/store";
 import { DueBadge, StatusIcon } from "@/components/student/milestone-bits";
-import { displayName } from "@/lib/auth-profile";
+import { displayName, isDemoAccount } from "@/lib/auth-profile";
+import { requestTour } from "@/components/shell/demo-tour";
 import { daysBetween, isOverdue, RING_COLORS, stages, TODAY } from "@/lib/data";
 
 const ORANGE = "#FF4500";
@@ -20,8 +22,17 @@ const INK = "#18181B";
 
 export default function StudentDashboard() {
   const { milestones, stats, setStatus, profile, programDates } = useStudent();
-  const welcome = useWelcomeBanner("aa-student-welcome-v4");
+  const pathname = usePathname();
+  const router = useRouter();
+  const demo = isDemoAccount(profile?.email);
+  const welcome = useWelcomeBanner("aa-student-welcome-v4", { always: demo });
   const [activeRing, setActiveRing] = React.useState<number | null>(null);
+
+  React.useEffect(() => {
+    if (!demo) return;
+    const timer = window.setTimeout(() => requestTour("student", pathname, router.push), 800);
+    return () => window.clearTimeout(timer);
+  }, [demo, pathname, router]);
   const firstName =
     profile?.first_name?.trim() ||
     displayName(profile ?? { first_name: "", last_name: "", email: "there" }).split(" ")[0] ||

@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Layers } from "lucide-react";
+import { Bell, CreditCard, Landmark, Layers, LifeBuoy, Lock, Plug, UserRound } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,7 +23,15 @@ import { uploadCommunityImage } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import { publicError } from "@/lib/error-text";
 
-const UNI_TABS = ["Account", "School", "Notifications", "Billing", "Privacy & data", "Connected accounts", "Support"] as const;
+const UNI_TABS = [
+  { label: "Account", icon: UserRound },
+  { label: "School", icon: Landmark },
+  { label: "Notifications", icon: Bell },
+  { label: "Billing", icon: CreditCard },
+  { label: "Privacy & data", icon: Lock },
+  { label: "Connected accounts", icon: Plug },
+  { label: "Support", icon: LifeBuoy },
+] as const;
 const UNI_NOTIFICATIONS = [
   { key: "uni_joins", title: "Student joins", description: "When an admitted student accepts an invite" },
   { key: "uni_deadlines", title: "Batch deadlines", description: "Reminders before a cohort date you set" },
@@ -47,7 +55,7 @@ export default function UniversitySettingsPage() {
   } | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
-  const [tab, setTab] = React.useState<(typeof UNI_TABS)[number]>("Account");
+  const [tab, setTab] = React.useState<(typeof UNI_TABS)[number]["label"]>("Account");
 
   React.useEffect(() => {
     void (async () => {
@@ -107,34 +115,34 @@ export default function UniversitySettingsPage() {
   };
 
   return (
-    <PageContainer className="max-w-[720px]">
+    <PageContainer className="max-w-[1080px]">
       <PageHeader
         eyebrow="University"
         title="Settings"
         description="School-wide display settings. Cohort start dates and deadlines live on Batches."
       />
 
-      <div className="mt-6 flex gap-1 overflow-x-auto pb-1">
+      <div className="mt-6 flex flex-col gap-6 sm:flex-row sm:items-start">
+      <nav aria-label="Settings sections" className="flex w-full shrink-0 flex-col gap-0.5 sm:sticky sm:top-4 sm:max-h-[calc(100dvh-7rem)] sm:w-[210px] sm:overflow-y-auto">
         {UNI_TABS.map((item) => (
           <button
-            key={item}
+            key={item.label}
             type="button"
-            onClick={() => setTab(item)}
+            onClick={() => setTab(item.label)}
+            aria-current={tab === item.label ? "page" : undefined}
             className={cn(
-              "h-8 shrink-0 rounded-lg px-3 text-[13px] font-medium",
-              tab === item ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60",
+              "flex h-9 items-center gap-2.5 rounded-lg px-3 text-left text-[13px] font-medium",
+              tab === item.label ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
             )}
           >
-            {item}
+            <item.icon className={cn("size-4", tab === item.label && "text-primary")} />
+            {item.label}
           </button>
         ))}
-      </div>
+      </nav>
+      <div className="min-w-0 flex-1">
 
-      {tab === "Account" && (
-        <div className="mt-4">
-          <AccountCard />
-        </div>
-      )}
+      {tab === "Account" && <AccountCard />}
 
       {tab === "Notifications" && (
         <Card className="mt-4">
@@ -383,6 +391,8 @@ export default function UniversitySettingsPage() {
         </CardContent>
       </Card>
       )}
+      </div>
+      </div>
     </PageContainer>
   );
 }
