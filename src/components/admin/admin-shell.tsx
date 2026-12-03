@@ -24,7 +24,7 @@ import { AppShell, type NavSection, type ShellNotification } from "@/components/
 import { WorkspaceSkeleton } from "@/components/shell/workspace-skeleton";
 import { createClient } from "@/lib/supabase/client";
 import { displayName, hasPortalAccess, initials, type Profile } from "@/lib/auth-profile";
-import { PROFILE_EVENT, type ProfileSyncDetail } from "@/lib/profile-sync";
+import { PROFILE_EVENT, rememberProfile, type ProfileSyncDetail } from "@/lib/profile-sync";
 import { loadAccessRequests, type AdminAccessRequest } from "@/lib/admin-live";
 import { publicError } from "@/lib/error-text";
 
@@ -92,6 +92,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   if (!ready || !profile) {
     return <WorkspaceSkeleton label="Loading AfterAdmit admin…" />;
   }
+
+  rememberProfile(profile);
 
   const pendingCount = pendingRequests.length;
 

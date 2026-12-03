@@ -779,7 +779,7 @@ function ProfileInner() {
     <PageContainer className="max-w-[1100px]">
       <div className="overflow-hidden rounded-2xl border bg-white">
         <ProfileCover
-          seed={profile?.id || profile?.email || name}
+          seed={profile?.id || "student"}
           name={name}
           subtitle={[handle, profile?.school_name, profile?.program, profile?.intake].filter(Boolean).join(" · ")}
           photo={profile?.avatar_url || initialsAvatar(name)}
@@ -788,7 +788,7 @@ function ProfileInner() {
       </div>
 
       <div className="mt-6 flex flex-col gap-6 sm:flex-row sm:items-start">
-        <nav aria-label="Profile sections" className="flex w-full shrink-0 flex-col gap-0.5 sm:sticky sm:top-4 sm:max-h-[calc(100dvh-7rem)] sm:w-[210px] sm:overflow-y-auto">
+        <nav aria-label="Profile sections" className="flex w-full shrink-0 flex-col gap-0.5 sm:sticky sm:top-16 sm:z-20 sm:max-h-[calc(100dvh-5.5rem)] sm:w-[210px] sm:self-start sm:overflow-y-auto">
           {tabs.map((t) => (
             <button
               key={t.k}

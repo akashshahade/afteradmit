@@ -12,16 +12,17 @@ import { createClient } from "@/lib/supabase/client";
 import { displayName, initials, type Profile } from "@/lib/auth-profile";
 import { initialsAvatar } from "@/lib/avatar";
 import { uploadAvatar } from "@/lib/storage";
-import { publishProfile } from "@/lib/profile-sync";
+import { publishProfile, rememberProfile, rememberedProfile } from "@/lib/profile-sync";
 import { TwoFactorCard } from "@/components/account/two-factor";
 import { SignOutEverywhere, loginHrefForRole } from "@/components/account/sign-out-everywhere";
 import { publicError } from "@/lib/error-text";
 
 export function AccountCard() {
-  const [profile, setProfile] = React.useState<Profile | null>(null);
-  const [firstName, setFirstName] = React.useState("");
-  const [lastName, setLastName] = React.useState("");
-  const [photo, setPhoto] = React.useState<string | null>(null);
+  const known = React.useState(() => rememberedProfile())[0];
+  const [profile, setProfile] = React.useState<Profile | null>(known);
+  const [firstName, setFirstName] = React.useState(known?.first_name ?? "");
+  const [lastName, setLastName] = React.useState(known?.last_name ?? "");
+  const [photo, setPhoto] = React.useState<string | null>(known?.avatar_url ?? null);
   const [password, setPassword] = React.useState("");
   const [confirm, setConfirm] = React.useState("");
   const [saving, setSaving] = React.useState(false);
@@ -36,6 +37,7 @@ export function AccountCard() {
         return;
       }
       const row = (Array.isArray(data) ? data[0] : data) as Profile | null;
+      if (row) rememberProfile(row);
       setProfile(row);
       setFirstName(row?.first_name ?? "");
       setLastName(row?.last_name ?? "");
@@ -118,17 +120,21 @@ export function AccountCard() {
     }
   };
 
-  const shownName = `${firstName} ${lastName}`.trim() || (profile ? displayName(profile) : "Your name");
+  const shownName = profile ? `${firstName} ${lastName}`.trim() || displayName(profile) : "";
+
+  if (!profile) {
+    return <div className="h-72 animate-pulse rounded-2xl border bg-muted/40" aria-hidden />;
+  }
 
   return (
     <>
     <section className="overflow-hidden rounded-2xl border bg-white">
       <ProfileCover
-        seed={profile?.id || profile?.email || shownName}
+        seed={profile.id}
         name={shownName}
-        subtitle={profile?.email ?? "Signed-in email"}
-        photo={photo || initialsAvatar(profile ? displayName(profile) : "AfterAdmit")}
-        initials={profile ? initials(profile) : "—"}
+        subtitle={profile.email}
+        photo={photo || initialsAvatar(displayName(profile))}
+        initials={initials(profile)}
         actions={
           <>
             <Label htmlFor="account-photo" className="inline-flex h-8 cursor-pointer items-center rounded-lg border bg-white px-3 text-[13px] font-medium hover:bg-muted">
@@ -172,11 +178,11 @@ export function AccountCard() {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="account-first">First name</Label>
-            <Input id="account-first" value={firstName} onChange={(event) => setFirstName(event.target.value)} autoComplete="given-name" />
+            <Input id="account-first" name="aa-account-first" value={firstName} onChange={(event) => setFirstName(event.target.value)} autoComplete="off" />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="account-last">Last name</Label>
-            <Input id="account-last" value={lastName} onChange={(event) => setLastName(event.target.value)} autoComplete="family-name" />
+            <Input id="account-last" name="aa-account-last" value={lastName} onChange={(event) => setLastName(event.target.value)} autoComplete="off" />
           </div>
         </div>
       </div>

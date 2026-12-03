@@ -62,6 +62,7 @@ export default function UniversityOverviewPage() {
   const [batchId, setBatchId] = React.useState<string>("all");
   const [progressByEmail, setProgressByEmail] = React.useState<Record<string, ProgressRow>>({});
   const [loading, setLoading] = React.useState(true);
+  const loadGen = React.useRef(0);
 
   const loadBatches = React.useCallback(async () => {
     const supabase = createClient();
@@ -73,6 +74,7 @@ export default function UniversityOverviewPage() {
   }, []);
 
   const load = React.useCallback(async () => {
+    const gen = ++loadGen.current;
     setLoading(true);
     try {
       const supabase = createClient();
@@ -81,6 +83,7 @@ export default function UniversityOverviewPage() {
         supabase.rpc("list_school_invites", { p_batch_id: batchArg }),
         supabase.rpc("list_school_progress"),
       ]);
+      if (gen !== loadGen.current) return;
       if (error) throw error;
       setRows((data as InviteRow[]) ?? []);
       const map: Record<string, ProgressRow> = {};
@@ -89,6 +92,7 @@ export default function UniversityOverviewPage() {
       }
       setProgressByEmail(map);
     } catch (err) {
+      if (gen !== loadGen.current) return;
       setRows([]);
       const raw =
         err instanceof Error
@@ -99,7 +103,7 @@ export default function UniversityOverviewPage() {
       if (/not authorized|not authenticated/i.test(raw)) return;
       toast.error(publicError(err, "Could not load the class"));
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current) setLoading(false);
     }
   }, [batchId]);
 
@@ -175,7 +179,7 @@ export default function UniversityOverviewPage() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Select value={batchId} onValueChange={setBatchId}>
-              <SelectTrigger className="h-8 w-[220px] rounded-full text-[12.5px]">
+              <SelectTrigger size="sm" className="w-auto max-w-full rounded-full pl-3.5 pr-3 text-[12.5px]">
                 <SelectValue placeholder="Select batch" />
               </SelectTrigger>
               <SelectContent>

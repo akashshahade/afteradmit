@@ -8,7 +8,7 @@ import { AppShell, type NavSection } from "@/components/shell/app-shell";
 import { WorkspaceSkeleton } from "@/components/shell/workspace-skeleton";
 import { createClient } from "@/lib/supabase/client";
 import { displayName, hasPortalAccess, initials, type Profile } from "@/lib/auth-profile";
-import { PROFILE_EVENT, type ProfileSyncDetail } from "@/lib/profile-sync";
+import { PROFILE_EVENT, rememberProfile, type ProfileSyncDetail } from "@/lib/profile-sync";
 import { useInbox } from "@/lib/inbox";
 
 const sections: NavSection[] = [
@@ -76,6 +76,7 @@ export function UniversityShell({ children }: { children: React.ReactNode }) {
     return <WorkspaceSkeleton label="Loading university workspace…" />;
   }
 
+  rememberProfile(profile);
   const name = displayName(profile);
   const email = profile.email;
   const school = profile.school_name ?? "Your university";

@@ -11,7 +11,7 @@ import { WorkspaceSkeleton } from "@/components/shell/workspace-skeleton";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { displayName, hasPortalAccess, initials, type Profile } from "@/lib/auth-profile";
-import { PROFILE_EVENT, type ProfileSyncDetail } from "@/lib/profile-sync";
+import { PROFILE_EVENT, rememberProfile, type ProfileSyncDetail } from "@/lib/profile-sync";
 import { useInbox } from "@/lib/inbox";
 import { publicError } from "@/lib/error-text";
 
@@ -90,6 +90,8 @@ export function PartnerShell({ children }: { children: React.ReactNode }) {
   if (!ready || !profile) {
     return <WorkspaceSkeleton label="Loading partner workspace…" />;
   }
+
+  rememberProfile(profile);
 
   return (
     <AppShell

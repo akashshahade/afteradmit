@@ -379,8 +379,8 @@ export function AppShell({ role, sections, header, footer, user, notifications, 
         <main className={cn("flex-1", mobileNav && "pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0")}>
           <motion.div
             key={pathname}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
           >
             {children}
