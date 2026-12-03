@@ -53,6 +53,7 @@ import { COUNTRIES } from "@/lib/countries";
 import { useStudent } from "@/components/student/store";
 import { createClient } from "@/lib/supabase/client";
 import { displayName, initials } from "@/lib/auth-profile";
+import { AvatarAdjustDialog } from "@/components/account/avatar-adjust";
 import { ProfileCover } from "@/components/account/profile-cover";
 import { initialsAvatar } from "@/lib/avatar";
 import { uploadAvatar } from "@/lib/storage";
@@ -134,6 +135,7 @@ function ProfileTab() {
   const { profile, refresh } = useStudent();
   const [photo, setPhoto] = React.useState<string | null>(null);
   const [uploading, setUploading] = React.useState(false);
+  const [adjustFile, setAdjustFile] = React.useState<File | null>(null);
   const [firstName, setFirstName] = React.useState(profile?.first_name ?? "");
   const [lastName, setLastName] = React.useState(profile?.last_name ?? "");
   const [handle, setHandle] = React.useState(profile?.handle ?? "");
@@ -231,23 +233,29 @@ function ProfileTab() {
               accept="image/png,image/jpeg,image/webp,image/avif"
               className="hidden"
               onChange={(e) => {
-                const f = e.target.files?.[0];
+                const next = e.target.files?.[0];
                 e.target.value = "";
-                if (!f || !f.type.startsWith("image/")) return;
-                void (async () => {
-                  setUploading(true);
-                  try {
-                    const url = await uploadAvatar(f);
-                    setPhoto(url);
-                    publishProfile({ avatarUrl: url });
-                    await refresh();
-                    toast.success("Photo uploaded");
-                  } catch (err) {
-                    toast.error(publicError(err, "Upload failed"));
-                  } finally {
-                    setUploading(false);
-                  }
-                })();
+                if (!next || !next.type.startsWith("image/")) {
+                  if (next) toast.error("Choose a PNG, JPG, or WebP photo");
+                  return;
+                }
+                setAdjustFile(next);
+              }}
+            />
+            <AvatarAdjustDialog
+              file={adjustFile}
+              onClose={() => setAdjustFile(null)}
+              onSave={async (next) => {
+                setUploading(true);
+                try {
+                  const url = await uploadAvatar(next);
+                  setPhoto(url);
+                  publishProfile({ avatarUrl: url });
+                  await refresh();
+                  toast.success("Photo uploaded");
+                } finally {
+                  setUploading(false);
+                }
               }}
             />
           </div>

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Eye, EyeOff } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { AvatarAdjustDialog } from "@/components/account/avatar-adjust";
 import { ProfileCover } from "@/components/account/profile-cover";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,6 +28,7 @@ export function AccountCard() {
   const [confirm, setConfirm] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
+  const [adjustFile, setAdjustFile] = React.useState<File | null>(null);
 
   React.useEffect(() => {
     void (async () => {
@@ -88,16 +90,13 @@ export function AccountCard() {
     }
   };
 
-  const onPhoto = async (file: File | undefined) => {
-    if (!file) return;
+  const onPhoto = async (file: File) => {
     setUploading(true);
     try {
       const url = await uploadAvatar(file);
       setPhoto(url);
       publishProfile({ avatarUrl: url });
       toast.success("Photo updated");
-    } catch (err) {
-      toast.error(publicError(err, "Could not upload photo"));
     } finally {
       setUploading(false);
     }
@@ -157,8 +156,13 @@ export function AccountCard() {
               className="sr-only"
               disabled={uploading}
               onChange={(event) => {
-                void onPhoto(event.target.files?.[0]);
+                const next = event.target.files?.[0];
                 event.target.value = "";
+                if (!next || !next.type.startsWith("image/")) {
+                  if (next) toast.error("Choose a PNG, JPG, or WebP photo");
+                  return;
+                }
+                setAdjustFile(next);
               }}
             />
           </>
@@ -203,6 +207,7 @@ export function AccountCard() {
         </div>
       </div>
     </section>
+    <AvatarAdjustDialog file={adjustFile} onClose={() => setAdjustFile(null)} onSave={onPhoto} />
     <TwoFactorCard />
     <div className="mt-5">
       <SignOutEverywhere loginHref={loginHrefForRole(profile?.role)} />
