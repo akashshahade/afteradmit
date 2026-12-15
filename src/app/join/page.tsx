@@ -30,7 +30,8 @@ export default function JoinPage() {
   const [terms, setTerms] = React.useState(false);
   const [privacy, setPrivacy] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
-  const [submitted, setSubmitted] = React.useState<{ email: string; university: string; reference: string | null } | null>(null);
+  const [submitted, setSubmitted] = React.useState<{ email: string; university: string; reference: string | null; mailed: boolean } | null>(null);
+  const ready = terms && privacy;
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -66,39 +67,88 @@ export default function JoinPage() {
           },
         },
       });
-      if (error) throw error;
+      const already =
+        !!error && /already registered|already exists|user_already_exists/i.test(`${error.message} ${(error as { code?: string }).code ?? ""}`);
+      if (error && !already) throw error;
 
-      if (!data.session) {
-        const { error: signInError } = await supabase.auth.signInWithPassword({
+      let session = data?.session ?? null;
+      if (!session) {
+        const { data: signedIn } = await supabase.auth.signInWithPassword({
           email: email.trim(),
           password,
         });
-        if (signInError) {
-          setSubmitted({ email: email.trim(), university: university.trim(), reference: null });
-          toast.success("Request submitted", {
-            description: "Confirm your email, then sign in. AfterAdmit will review the request.",
-          });
-          return;
-        }
+        session = signedIn.session;
       }
 
-      const { data: registered, error: regError } = await supabase.rpc("register_independent_student", {
-        p_first_name: firstName.trim(),
-        p_last_name: lastName.trim(),
-        p_school_name: university.trim(),
-        p_details: { program: program.trim() || null },
-      });
-      if (regError) throw regError;
+      const details = { program: program.trim() || null };
+      const { data: registered, error: regError } = session
+        ? await supabase.rpc("register_independent_student", {
+            p_first_name: firstName.trim(),
+            p_last_name: lastName.trim(),
+            p_school_name: university.trim(),
+            p_details: details,
+          })
+        : await supabase.rpc("register_unlisted_student_by_email", {
+            p_email: email.trim(),
+            p_first_name: firstName.trim(),
+            p_last_name: lastName.trim(),
+            p_school_name: university.trim(),
+            p_details: details,
+          });
+      if (regError) {
+        const missing = /does not exist|schema cache|register_unlisted_student_by_email|register_independent_student/i.test(regError.message);
+        if (!missing) throw regError;
+        const mailRes = await fetch("/api/join/received", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: email.trim(),
+            firstName: firstName.trim(),
+            university: university.trim(),
+          }),
+        });
+        if (session) await supabase.auth.signOut();
+        setSubmitted({
+          email: email.trim(),
+          university: university.trim(),
+          reference: null,
+          mailed: mailRes.ok,
+        });
+        toast.success("Request submitted", {
+          description: mailRes.ok
+            ? "We emailed you to confirm we received it."
+            : "Saved, but the confirmation email could not be sent.",
+        });
+        return;
+      }
 
       const registeredRow = (Array.isArray(registered) ? registered[0] : registered) as Profile | null;
-      await fetch("/api/access-requests/notify", { method: "POST" }).catch(() => {});
-      await supabase.auth.signOut();
+      const reference = requestReference(registeredRow);
+      const mailRes = session
+        ? await fetch("/api/access-requests/notify", { method: "POST" })
+        : await fetch("/api/join/received", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              email: email.trim(),
+              firstName: firstName.trim(),
+              university: university.trim(),
+              reference,
+            }),
+          });
+      if (session) await supabase.auth.signOut();
+
       setSubmitted({
         email: email.trim(),
         university: university.trim(),
-        reference: requestReference(registeredRow),
+        reference,
+        mailed: mailRes.ok,
       });
-      toast.success("Request submitted");
+      toast.success("Request submitted", {
+        description: mailRes.ok
+          ? "We emailed you to confirm we received it."
+          : "Saved, but the confirmation email could not be sent.",
+      });
     } catch (err) {
       toast.error(friendlyAuthError(err, "Could not submit request"));
     } finally {
@@ -107,7 +157,7 @@ export default function JoinPage() {
   };
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="flex min-h-screen flex-col bg-white">
       <header className="flex h-16 items-center justify-between border-b px-6">
         <Link href="/" aria-label="AfterAdmit home" className="rounded-md">
           <Logo size="sm" />
@@ -116,7 +166,7 @@ export default function JoinPage() {
           Already have an account? <span className="text-foreground">Sign in</span>
         </Link>
       </header>
-      <div className="mx-auto max-w-md px-6 py-16">
+      <div className="mx-auto w-full max-w-md flex-1 px-6 py-16">
         {submitted ? (
           <div className="space-y-4">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-3 py-1 text-[12px] font-medium text-primary">
@@ -132,9 +182,9 @@ export default function JoinPage() {
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" />
                 <span>
-                  {submitted.reference
-                    ? "A confirmation email is on its way with the same request number."
-                    : "Confirm your email if asked, then sign in. The request is filed when you sign in."}
+                  {submitted.mailed
+                    ? "We emailed you to confirm we received your application."
+                    : "Your request is saved. The confirmation email could not be sent — check spam, or write to info@afteradmit.com."}
                 </span>
               </div>
               <div className="flex items-start gap-2">
@@ -238,8 +288,8 @@ export default function JoinPage() {
                   </span>
                 </label>
               </div>
-              <Button type="submit" variant="ink" className="h-11 w-full" disabled={submitting}>
-                {submitting ? "Submitting…" : "Submit request"} {!submitting && <ArrowRight className="size-4" />}
+              <Button type="submit" variant="ink" className="h-11 w-full" disabled={!ready || submitting}>
+                {submitting ? "Submitting…" : "Submit request"} {ready && !submitting && <ArrowRight className="size-4" />}
               </Button>
             </form>
             <p className="mt-6 text-[13px] text-muted-foreground">
@@ -251,6 +301,14 @@ export default function JoinPage() {
           </>
         )}
       </div>
+      <footer className="flex h-12 shrink-0 items-center justify-between border-t px-5 text-[12px] text-muted-foreground sm:px-6">
+        <span>© 2026 AfterAdmit, Inc.</span>
+        <div className="flex gap-4">
+          <Link href="/help" className="hover:text-foreground">Help</Link>
+          <Link href="/legal/privacy" className="hover:text-foreground">Privacy</Link>
+          <Link href="/legal/terms" className="hover:text-foreground">Terms</Link>
+        </div>
+      </footer>
     </div>
   );
 }
