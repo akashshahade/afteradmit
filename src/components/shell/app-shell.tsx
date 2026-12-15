@@ -6,6 +6,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Bell, ChevronsUpDown, LogOut, Menu, Search, Settings, CreditCard, UserRound, LifeBuoy, Compass, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
+import { VerifiedMark } from "@/components/student/verified-mark";
+
 import { cn } from "@/lib/utils";
 import { initialsAvatar } from "@/lib/avatar";
 import { Logo, LogoMark } from "@/components/brand/logo";
@@ -32,7 +34,7 @@ export type NavIcon = React.ComponentType<{ className?: string; strokeWidth?: nu
 export type NavItem = { label: string; href: string; icon: NavIcon; badge?: string | number; exact?: boolean };
 export type NavSection = { label?: string; items: NavItem[] };
 
-export type ShellUser = { name: string; email: string; initials: string; color?: string; subtitle?: string; avatarUrl?: string | null };
+export type ShellUser = { name: string; email: string; initials: string; color?: string; subtitle?: string; avatarUrl?: string | null; verified?: boolean };
 
 export type ShellNotification = { id: string; title: string; body: string; time: string; unread: boolean };
 
@@ -255,7 +257,10 @@ export function UserMenu({ user, role, profileHref, billingHref, compact }: Pick
           {!compact && (
             <>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[13px] font-semibold leading-tight">{user.name}</div>
+                <div className="flex min-w-0 items-center gap-1">
+                  <div className="truncate text-[13px] font-semibold leading-tight">{user.name}</div>
+                  {user.verified ? <VerifiedMark /> : null}
+                </div>
                 <div className="truncate text-[11.5px] text-muted-foreground">{user.subtitle ?? roleLabel[role]}</div>
               </div>
               <ChevronsUpDown className="size-3.5 text-subtle" />
@@ -265,7 +270,10 @@ export function UserMenu({ user, role, profileHref, billingHref, compact }: Pick
       </DropdownMenuTrigger>
       <DropdownMenuContent side={compact ? "right" : "top"} align={compact ? "end" : "start"} className="w-[232px]">
         <div className="px-2 py-2">
-          <div className="text-[13px] font-semibold">{user.name}</div>
+          <div className="flex min-w-0 items-center gap-1 text-[13px] font-semibold">
+            <span className="truncate">{user.name}</span>
+            {user.verified ? <VerifiedMark /> : null}
+          </div>
           <div className="truncate text-[12px] text-muted-foreground">{user.email}</div>
         </div>
         <DropdownMenuSeparator />

@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { VotePill } from "@/components/community/vote";
 import { ContentMenu } from "@/components/community/content-menu";
 import { Flair, Poll, RoleBadge, SpaceChip, UserAvatar } from "@/components/community/post-card";
+import { VerifiedMark } from "@/components/student/verified-mark";
 import { CommentComposer, CommentThread } from "@/components/community/comment-thread";
 import { JoinButton } from "@/components/community/feed";
 import { SpaceIcon } from "@/components/community/space-icon";
@@ -202,7 +203,7 @@ function PostDetail({ id }: { id: string }) {
               <UserAvatar member={author} size={36} />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 text-[13.5px] font-semibold">
-                  {author.name} <RoleBadge member={author} />
+                  {author.name} {author.verified ? <VerifiedMark /> : null} <RoleBadge member={author} />
                 </div>
                 <div className="text-[12px] text-muted-foreground">
                   {[author.program, author.from].filter(Boolean).join(" · ") || author.handle}
@@ -295,7 +296,7 @@ function PostDetail({ id }: { id: string }) {
           <div className="mt-3 flex items-center gap-3">
             <UserAvatar member={author} size={40} />
             <div>
-              <div className="text-[13.5px] font-semibold">{author.name}</div>
+              <div className="flex items-center gap-1 text-[13.5px] font-semibold">{author.name}{author.verified ? <VerifiedMark /> : null}</div>
               <div className="text-[12px] text-muted-foreground">{[author.program, author.from].filter(Boolean).join(" · ") || author.handle}</div>
             </div>
           </div>

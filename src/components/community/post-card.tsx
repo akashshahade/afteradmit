@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Bookmark, Lock, MessageCircle, Pin, Route, Share2, BadgeCheck, Check } from "lucide-react";
 
+import { VerifiedMark } from "@/components/student/verified-mark";
+
 import { cn } from "@/lib/utils";
 import { initialsAvatar } from "@/lib/avatar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -255,6 +257,7 @@ export function PostCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <span className="text-[13.5px] font-semibold">{author.name}</span>
+            {author.verified ? <VerifiedMark /> : null}
             <RoleBadge member={author} />
             <span className="text-[12px] text-subtle">· {post.time}</span>
           </div>

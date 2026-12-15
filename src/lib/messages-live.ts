@@ -9,6 +9,9 @@ export type Classmate = {
   home_city: string | null;
   home_country: string | null;
   avatar_color: string | null;
+  school_name?: string | null;
+  requested_role?: string | null;
+  role?: string | null;
 };
 
 export type LiveMessage = {
@@ -50,6 +53,7 @@ export function classmateToMember(c: Classmate) {
     color: c.avatar_color || "#FF4500",
     program: c.program || "",
     from: c.home_city || c.home_country || "",
+    verified: c.role && c.role !== "student" ? false : Boolean(c.school_name) && c.requested_role !== "student",
   };
 }
 
@@ -92,7 +96,7 @@ export async function loadConversations(userId: string): Promise<LiveConversatio
   const otherIds = [...new Set([...otherByConvo.values()])];
   const { data: profiles } = await supabase
     .from("profiles")
-    .select("id, first_name, last_name, handle, program, home_city, home_country, avatar_color")
+    .select("id, first_name, last_name, handle, program, home_city, home_country, avatar_color, school_name, requested_role, role")
     .in("id", otherIds.length ? otherIds : ["00000000-0000-0000-0000-000000000000"]);
 
   const profileMap = new Map((profiles ?? []).map((p) => [p.id, p as Classmate]));

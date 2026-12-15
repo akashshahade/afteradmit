@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { VoteInline } from "@/components/community/vote";
 import { ContentMenu } from "@/components/community/content-menu";
 import { RoleBadge, UserAvatar } from "@/components/community/post-card";
+import { VerifiedMark } from "@/components/student/verified-mark";
 import { type Comment, type Member } from "@/lib/community-data";
 import { publicError } from "@/lib/error-text";
 
@@ -133,6 +134,7 @@ function CommentNode({
         <div className="min-w-0 flex-1 pb-1">
           <div className="flex h-[26px] items-center gap-1.5 text-[12px]">
             <span className={cn("font-semibold", deleted || removed ? "text-muted-foreground" : "text-foreground")}>{deleted ? "[deleted]" : author.name}</span>
+            {!deleted && author.verified ? <VerifiedMark /> : null}
             {comment.author === opId && !deleted && <span className="rounded bg-ink px-1 text-[10px] font-semibold leading-4 text-white">Author</span>}
             {!deleted && <RoleBadge member={author} />}
             <span className="text-subtle">•</span>

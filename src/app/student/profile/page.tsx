@@ -52,7 +52,7 @@ import { LiveRequests } from "@/components/support/live-requests";
 import { COUNTRIES } from "@/lib/countries";
 import { useStudent } from "@/components/student/store";
 import { createClient } from "@/lib/supabase/client";
-import { displayName, initials } from "@/lib/auth-profile";
+import { displayName, initials, isInvitedStudent } from "@/lib/auth-profile";
 import { AvatarAdjustDialog } from "@/components/account/avatar-adjust";
 import { ProfileCover } from "@/components/account/profile-cover";
 import { initialsAvatar } from "@/lib/avatar";
@@ -391,8 +391,7 @@ function JourneyTab() {
         <div className="space-y-1 divide-y">
           <Row label="University">
             <div className="flex items-center gap-2 text-[13.5px]">
-              {profile?.school_name || "Not set yet"}{" "}
-              {profile?.requested_role === "student" ? null : <Badge variant="secondary">Managed by school</Badge>}
+              {profile?.school_name || "Not set yet"}
             </div>
           </Row>
           <Row label="Program & term">
@@ -790,6 +789,7 @@ function ProfileInner() {
         <ProfileCover
           seed={profile?.id || "student"}
           name={name}
+          verified={isInvitedStudent(profile)}
           subtitle={[handle, profile?.school_name, profile?.program, profile?.intake].filter(Boolean).join(" · ")}
           photo={profile?.avatar_url || initialsAvatar(name)}
           initials={av}

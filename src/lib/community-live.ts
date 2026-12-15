@@ -24,6 +24,9 @@ function memberFromProfile(row: {
   avatar_color?: string | null;
   avatar_url?: string | null;
   handle?: string | null;
+  school_name?: string | null;
+  requested_role?: string | null;
+  role?: string | null;
 }): Member {
   const name =
     row.full_name?.trim() ||
@@ -46,6 +49,7 @@ function memberFromProfile(row: {
     program: row.program ?? "",
     from: row.hometown || row.home_city || row.home_country || "",
     photo: row.avatar_url ?? undefined,
+    verified: row.role && row.role !== "student" ? false : Boolean(row.school_name) && row.requested_role !== "student",
   };
 }
 
@@ -195,7 +199,7 @@ export async function loadCommunityFeed(spaceId?: string): Promise<{
   const authorIds = [...new Set(visible.map((r) => r.author_id))];
   const { data: profiles } = await supabase
     .from("profiles")
-    .select("id, first_name, last_name, program, home_city, home_country, avatar_color, avatar_url, handle")
+    .select("id, first_name, last_name, program, home_city, home_country, avatar_color, avatar_url, handle, school_name, requested_role, role")
     .in("id", authorIds);
 
   const members: Record<string, Member> = {};
@@ -244,7 +248,7 @@ export async function loadPost(postId: string): Promise<{
   const authorIds = [...new Set([row.author_id, ...(commentRows ?? []).map((c) => c.author_id)])];
   const { data: profiles } = await supabase
     .from("profiles")
-    .select("id, first_name, last_name, program, home_city, home_country, avatar_color, avatar_url, handle")
+    .select("id, first_name, last_name, program, home_city, home_country, avatar_color, avatar_url, handle, school_name, requested_role, role")
     .in("id", authorIds);
 
   const members: Record<string, Member> = {};
@@ -415,7 +419,7 @@ export async function loadSpaceModerators(spaceId: string): Promise<Member[]> {
   if (!ids.length) return [];
   const { data: profiles } = await supabase
     .from("profiles")
-    .select("id, first_name, last_name, program, home_city, home_country, avatar_color, avatar_url, handle, role")
+    .select("id, first_name, last_name, program, home_city, home_country, avatar_color, avatar_url, handle, school_name, requested_role, role")
     .in("id", ids);
   return (profiles ?? []).map((profile) => ({
     ...memberFromProfile(profile),

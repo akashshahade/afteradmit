@@ -97,29 +97,10 @@ export default function JoinPage() {
           });
       if (regError) {
         const missing = /does not exist|schema cache|register_unlisted_student_by_email|register_independent_student/i.test(regError.message);
-        if (!missing) throw regError;
-        const mailRes = await fetch("/api/join/received", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            email: email.trim(),
-            firstName: firstName.trim(),
-            university: university.trim(),
-          }),
-        });
-        if (session) await supabase.auth.signOut();
-        setSubmitted({
-          email: email.trim(),
-          university: university.trim(),
-          reference: null,
-          mailed: mailRes.ok,
-        });
-        toast.success("Request submitted", {
-          description: mailRes.ok
-            ? "We emailed you to confirm we received it."
-            : "Saved, but the confirmation email could not be sent.",
-        });
-        return;
+        if (missing) {
+          throw new Error("We could not file this request yet. Please try again in a few minutes.");
+        }
+        throw regError;
       }
 
       const registeredRow = (Array.isArray(registered) ? registered[0] : registered) as Profile | null;

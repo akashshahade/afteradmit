@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { VerifiedMark } from "@/components/student/verified-mark";
 
 const COVERS = [
   "linear-gradient(118deg, #ff4500 0%, #ffb020 36%, #7c3aed 100%)",
@@ -26,6 +27,7 @@ export function ProfileCover({
   photo,
   initials,
   actions,
+  verified,
 }: {
   seed: string;
   name: string;
@@ -33,6 +35,7 @@ export function ProfileCover({
   photo?: string | null;
   initials: string;
   actions?: React.ReactNode;
+  verified?: boolean;
 }) {
   const cover = coverFor(seed);
   const portrait = (
@@ -54,7 +57,10 @@ export function ProfileCover({
         <div className="absolute -top-12 left-6 hidden sm:block">{portrait}</div>
         <div className="flex flex-col items-center gap-3 pt-4 text-center sm:min-h-[4.5rem] sm:flex-row sm:items-end sm:gap-4 sm:pl-[7.25rem] sm:pt-3 sm:text-left">
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[18px] font-semibold tracking-[-0.02em] text-ink">{name}</div>
+            <div className="flex min-w-0 items-center justify-center gap-1 sm:justify-start">
+              <div className="truncate text-[18px] font-semibold tracking-[-0.02em] text-ink">{name}</div>
+              {verified ? <VerifiedMark className="size-4" /> : null}
+            </div>
             {subtitle ? <p className="mt-0.5 truncate text-[12.5px] text-muted-foreground">{subtitle}</p> : null}
           </div>
           {actions ? <div className="flex shrink-0 flex-wrap items-center justify-center gap-1.5">{actions}</div> : null}

@@ -11,7 +11,7 @@ import { SpaceIcon } from "@/components/community/space-icon";
 import { Button } from "@/components/ui/button";
 import { StudentStoreProvider, useStudent } from "@/components/student/store";
 import { StageConfetti } from "@/components/student/stage-confetti";
-import { displayName, initials } from "@/lib/auth-profile";
+import { displayName, initials, isInvitedStudent } from "@/lib/auth-profile";
 import { createClient } from "@/lib/supabase/client";
 import { loadSpaces } from "@/lib/community-live";
 import type { Community } from "@/lib/community-data";
@@ -114,6 +114,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       user={{
         name,
         email,
+        verified: isInvitedStudent(profile),
         initials: profile ? initials(profile) : "ST",
         color: profile?.avatar_color || "#FF4500",
         avatarUrl: profile?.avatar_url,

@@ -46,6 +46,15 @@ export function isUnlistedStudent(
   return profile?.requested_role === "student";
 }
 
+/** A student whose school invited them. Unlisted signups get no mark. */
+export function isInvitedStudent(
+  profile: { role?: string | null; requested_role?: string | null; school_name?: string | null } | null | undefined,
+) {
+  if (!profile || profile.role !== "student") return false;
+  if (!profile.school_name) return false;
+  return profile.requested_role !== "student";
+}
+
 export function unlistedPlanActive(
   profile: { application_details?: { plan_status?: string | null } | null; all_portals?: boolean | null } | null | undefined,
 ) {

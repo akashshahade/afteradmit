@@ -8,6 +8,7 @@ export type Member = {
   from: string;
   role?: "staff" | "mod" | "partner";
   photo?: string;
+  verified?: boolean;
 };
 
 export const members: Record<string, Member> = {

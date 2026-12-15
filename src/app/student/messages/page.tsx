@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { UserAvatar } from "@/components/community/post-card";
+import { VerifiedMark } from "@/components/student/verified-mark";
 import { useStudent } from "@/components/student/store";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -166,7 +167,10 @@ export default function MessagesPage() {
                   <UserAvatar member={m} size={40} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className={cn("truncate text-[13.5px]", c.unread ? "font-semibold" : "font-medium")}>{m.name}</span>
+                      <span className={cn("flex min-w-0 items-center gap-1 text-[13.5px]", c.unread ? "font-semibold" : "font-medium")}>
+                        <span className="truncate">{m.name}</span>
+                        {m.verified ? <VerifiedMark /> : null}
+                      </span>
                       <span className="shrink-0 text-[11px] text-subtle">{c.time}</span>
                     </div>
                     <span className={cn("truncate text-[12.5px]", c.unread ? "font-medium text-foreground" : "text-muted-foreground")}>{c.last}</span>
@@ -197,7 +201,7 @@ export default function MessagesPage() {
               </Button>
               <UserAvatar member={other} size={36} />
               <div className="min-w-0 flex-1">
-                <div className="text-[14px] font-semibold">{other.name}</div>
+                <div className="flex items-center gap-1 text-[14px] font-semibold">{other.name}{other.verified ? <VerifiedMark /> : null}</div>
                 <div className="text-[12px] text-muted-foreground">
                   {other.program}
                   {other.from ? ` · ${other.from}` : ""}

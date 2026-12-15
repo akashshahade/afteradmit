@@ -13,7 +13,8 @@ import { PageContainer } from "@/components/shell/app-shell";
 import { DismissButton, useWelcomeBanner, WelcomeBanner } from "@/components/shell/workspace-welcome";
 import { useStudent } from "@/components/student/store";
 import { DueBadge, StatusIcon } from "@/components/student/milestone-bits";
-import { displayName, isDemoAccount } from "@/lib/auth-profile";
+import { displayName, isDemoAccount, isInvitedStudent } from "@/lib/auth-profile";
+import { VerifiedMark } from "@/components/student/verified-mark";
 import { requestTour } from "@/components/shell/demo-tour";
 import { daysBetween, isOverdue, RING_COLORS, stages, TODAY } from "@/lib/data";
 
@@ -106,6 +107,7 @@ export default function StudentDashboard() {
         <div>
           <h1 className="flex items-center gap-2 text-[22px] font-semibold tracking-[-0.03em] text-ink sm:text-[26px]">
             Good morning, {firstName}
+            {isInvitedStudent(profile) ? <VerifiedMark className="size-4" /> : null}
             <span role="img" aria-label="waving hand" className="inline-block origin-[70%_70%] animate-[wave_1.8s_ease-in-out_0.4s_1]">
               👋
             </span>
