@@ -16,21 +16,29 @@ function esc(s: string) {
 }
 
 function confetti() {
-  const bits: { color: string; w: number; h: number; radius: string }[] = [
-    { color: "#ff4500", w: 8, h: 8, radius: "2px" },
-    { color: "#18181b", w: 5, h: 10, radius: "1px" },
-    { color: "#f59e0b", w: 7, h: 7, radius: "50%" },
-    { color: "#ff4500", w: 4, h: 9, radius: "1px" },
-    { color: "#18181b", w: 8, h: 5, radius: "2px" },
-    { color: "#fb923c", w: 6, h: 6, radius: "50%" },
-    { color: "#ff4500", w: 5, h: 8, radius: "1px" },
+  const bits: { color: string; w: number; h: number; radius: string; lift: number; gap: number; turn: number }[] = [
+    { color: "#ff4500", w: 9, h: 9, radius: "50%", lift: 11, gap: 7, turn: 0 },
+    { color: "#18181b", w: 5, h: 14, radius: "2px", lift: 2, gap: 8, turn: 18 },
+    { color: "#f59e0b", w: 8, h: 8, radius: "50%", lift: 14, gap: 6, turn: 0 },
+    { color: "#ff4500", w: 13, h: 5, radius: "2px", lift: 5, gap: 8, turn: -24 },
+    { color: "#18181b", w: 7, h: 7, radius: "50%", lift: 0, gap: 7, turn: 0 },
+    { color: "#fdba74", w: 4, h: 12, radius: "2px", lift: 8, gap: 8, turn: 32 },
+    { color: "#ff4500", w: 10, h: 10, radius: "2px", lift: 13, gap: 7, turn: 18 },
+    { color: "#18181b", w: 6, h: 6, radius: "50%", lift: 3, gap: 9, turn: 0 },
+    { color: "#f59e0b", w: 5, h: 11, radius: "2px", lift: 10, gap: 6, turn: -16 },
+    { color: "#ff4500", w: 8, h: 8, radius: "50%", lift: 1, gap: 0, turn: 0 },
   ];
   const cells = bits
     .map(
-      (bit) => `<td width="${bit.w}" height="${bit.h}" bgcolor="${bit.color}" style="width:${bit.w}px;height:${bit.h}px;background:${bit.color};border-radius:${bit.radius};font-size:1px;line-height:1px;">&nbsp;</td><td width="6" style="width:6px;font-size:1px;line-height:1px;">&nbsp;</td>`,
+      (bit) => `<td valign="top" style="padding:0 ${bit.gap}px 0 0;font-size:0;line-height:0;">
+        <table role="presentation" cellpadding="0" cellspacing="0">
+          <tr><td height="${bit.lift}" style="height:${bit.lift}px;font-size:0;line-height:0;">&nbsp;</td></tr>
+          <tr><td bgcolor="${bit.color}" width="${bit.w}" height="${bit.h}" style="width:${bit.w}px;height:${bit.h}px;background:${bit.color};border-radius:${bit.radius};font-size:0;line-height:0;transform:rotate(${bit.turn}deg);">&nbsp;</td></tr>
+        </table>
+      </td>`,
     )
     .join("");
-  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px 0;"><tr>${cells}</tr></table>`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:2px 0 18px 0;border-collapse:collapse;"><tr>${cells}</tr></table>`;
 }
 
 function detailBox(rows: { label: string; value: string }[]) {
