@@ -145,7 +145,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           title:
             req.requested_role === "university_admin"
               ? `University request: ${req.requested_org_name || "New school"}`
-              : `Partner request: ${req.requested_org_name || "New partner"}`,
+              : req.requested_role === "student"
+                ? `Student request: ${req.requested_org_name || "New student"}`
+                : `Partner request: ${req.requested_org_name || "New partner"}`,
           body: `${`${req.first_name ?? ""} ${req.last_name ?? ""}`.trim() || req.email} (${req.email}) is waiting for approval.`,
           time: new Date(req.created_at).toLocaleDateString(),
           unread: true,
@@ -154,7 +156,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           {
             id: "all-clear",
             title: "All caught up",
-            body: "No pending university or partner approval requests.",
+            body: "No pending approval requests.",
             time: "now",
             unread: false,
           },

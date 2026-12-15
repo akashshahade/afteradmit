@@ -44,12 +44,14 @@ function programChoices(names: string[]) {
   return unique.map((label) => ({ label }));
 }
 
-function buildQuestions(programs: { label: string }[]): Q[] {
+function buildQuestions(programs: { label: string }[], generic = false): Q[] {
   return [
   {
     id: "program",
     title: "Which program are you joining?",
-    help: "These are the programs your university offers.",
+    help: generic
+      ? "Pick the closest match. You can change it later in your profile."
+      : "These are the programs your university offers.",
     options: programs,
   },
   {
@@ -224,10 +226,11 @@ export default function OnboardingPage() {
   const [phase, setPhase] = React.useState<"loading" | "welcome" | "questions" | "building" | "ready">("loading");
   const [profile, setProfile] = React.useState<Profile | null>(null);
   const [programs, setPrograms] = React.useState<{ label: string }[]>([]);
+  const [genericPrograms, setGenericPrograms] = React.useState(false);
   const [batches, setBatches] = React.useState<SchoolBatch[]>([]);
   const [hidden, setHidden] = React.useState<string[]>([]);
   const questions = React.useMemo(() => {
-    const base = buildQuestions(programs);
+    const base = buildQuestions(programs, genericPrograms);
     const assigned = batches.some((batch) => batch.id === profile?.batch_id);
     const rest = base.filter((item) => item.id !== "program");
     if (assigned || batches.length === 1) return rest.length ? rest : base;
@@ -247,7 +250,7 @@ export default function OnboardingPage() {
       ];
     }
     return base;
-  }, [batches, profile?.batch_id, programs]);
+  }, [batches, genericPrograms, profile?.batch_id, programs]);
 
   const q = questions[step];
   const total = questions.length;
@@ -277,6 +280,9 @@ export default function OnboardingPage() {
         .map((row) => row.name ?? "")
         .filter(Boolean);
       if (prof?.program && !names.includes(prof.program)) names.unshift(prof.program);
+      const generic = names.length === 0;
+      if (generic) names.push("MBA", "Master's", "Undergraduate", "PhD", "Other");
+      setGenericPrograms(generic);
       setPrograms(programChoices(names));
       setProfile(prof);
       if (prof?.onboarding_completed_at) {
@@ -315,8 +321,10 @@ export default function OnboardingPage() {
         tasks: r.tasks,
       }));
 
-      // Join only the class space up front — students explore Housing / Visa / Roommates next.
-      const spaces = ["AndersonFall27"];
+      const unlisted = profile?.requested_role === "student";
+      const spaces = unlisted
+        ? ["Housing", "Roommates", "F1Visa", "Finance"].filter((id) => parsed.visa !== "Domestic" || id !== "F1Visa")
+        : ["AndersonFall27"];
 
       const { error } = await supabase.rpc("complete_student_onboarding", {
         p_program: chosen?.program || parsed.program,
@@ -334,6 +342,10 @@ export default function OnboardingPage() {
       if (chosen) {
         const { error: batchError } = await supabase.rpc("set_my_batch", { p_batch_id: chosen.id });
         if (batchError) throw batchError;
+      }
+
+      if (unlisted) {
+        void fetch("/api/students/welcome", { method: "POST" }).catch(() => {});
       }
 
       setTimeout(() => setPhase("ready"), 900);

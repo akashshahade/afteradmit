@@ -42,7 +42,7 @@ export async function POST(request: Request) {
   const row = (Array.isArray(updated) ? updated[0] : updated) as {
     email: string;
     first_name: string | null;
-    requested_role: "university_admin" | "partner" | null;
+    requested_role: "university_admin" | "partner" | "student" | null;
     requested_org_name: string | null;
     school_name: string | null;
     application_details?: { reference?: string | null } | null;
@@ -50,12 +50,13 @@ export async function POST(request: Request) {
 
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin).replace(/\/$/, "");
   const isUni = row.requested_role === "university_admin";
-  const loginUrl = `${siteUrl}${isUni ? "/university/login" : "/partner/login"}`;
-  const orgName = row.school_name || row.requested_org_name || "your organization";
+  const isStudent = row.requested_role === "student";
+  const loginUrl = `${siteUrl}${isStudent ? "/login" : isUni ? "/university/login" : "/partner/login"}`;
+  const orgName = row.school_name || row.requested_org_name || (isStudent ? "your university" : "your organization");
 
   const template = accessDecisionEmail({
     firstName: row.first_name,
-    roleLabel: isUni ? "University admin" : "Partner",
+    roleLabel: isStudent ? "Student" : isUni ? "University admin" : "Partner",
     orgName,
     approved: decision === "approve",
     reason,

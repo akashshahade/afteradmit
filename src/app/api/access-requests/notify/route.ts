@@ -19,7 +19,7 @@ export async function POST() {
   const row = (Array.isArray(profile) ? profile[0] : profile) as {
     email: string;
     first_name: string | null;
-    requested_role: "university_admin" | "partner" | null;
+    requested_role: "university_admin" | "partner" | "student" | null;
     requested_org_name: string | null;
     approval_status: string | null;
     application_details?: { reference?: string } | null;
@@ -29,7 +29,8 @@ export async function POST() {
     return NextResponse.json({ ok: true, skipped: true });
   }
 
-  const roleLabel = row.requested_role === "university_admin" ? "University admin" : "Partner";
+  const roleLabel =
+    row.requested_role === "university_admin" ? "University admin" : row.requested_role === "student" ? "Student" : "Partner";
   const orgName = row.requested_org_name || "your organization";
 
   const template = accessRequestReceivedEmail({

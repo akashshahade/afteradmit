@@ -166,7 +166,7 @@ export type AdminAccessRequest = {
   first_name: string | null;
   last_name: string | null;
   role: string;
-  requested_role: "university_admin" | "partner";
+  requested_role: "university_admin" | "partner" | "student";
   requested_org_name: string | null;
   school_name: string | null;
   approval_status: "pending" | "approved" | "rejected";

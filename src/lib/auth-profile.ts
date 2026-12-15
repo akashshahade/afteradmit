@@ -28,11 +28,41 @@ export type Profile = {
   notification_prefs?: Record<string, unknown> | null;
   all_portals?: boolean | null;
   approval_status?: "pending" | "approved" | "rejected" | null;
-  requested_role?: "university_admin" | "partner" | null;
+  requested_role?: "university_admin" | "partner" | "student" | null;
   requested_org_name?: string | null;
   rejection_reason?: string | null;
-  application_details?: { reference?: string | null } | null;
+  application_details?: {
+    reference?: string | null;
+    program?: string | null;
+    plan_status?: string | null;
+    welcome_sent?: string | null;
+  } | null;
 };
+
+/** A student who signed up because their university is not on AfterAdmit yet. */
+export function isUnlistedStudent(
+  profile: { requested_role?: string | null } | null | undefined,
+) {
+  return profile?.requested_role === "student";
+}
+
+export function unlistedPlanActive(
+  profile: { application_details?: { plan_status?: string | null } | null; all_portals?: boolean | null } | null | undefined,
+) {
+  if (profile?.all_portals) return true;
+  return profile?.application_details?.plan_status === "active";
+}
+
+/** Where an unlisted student should land: review, test checkout, setup, or the app. */
+export function unlistedStudentPath(
+  profile: Pick<Profile, "approval_status" | "requested_role" | "application_details" | "onboarding_completed_at" | "all_portals"> | null | undefined,
+) {
+  if (!isUnlistedStudent(profile)) return null;
+  if (profile?.approval_status !== "approved") return "/join/waiting";
+  if (!unlistedPlanActive(profile)) return "/join/plan";
+  if (!profile?.all_portals && !profile?.onboarding_completed_at) return "/onboarding";
+  return "/student";
+}
 
 export function hasPortalAccess(
   profile: { role?: AppRole | null; all_portals?: boolean | null } | null | undefined,

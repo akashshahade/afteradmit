@@ -76,6 +76,11 @@ function InviteCodeEntry({ initial, problem }: { initial: string; problem: strin
         <p className="mt-6 text-[13px] leading-relaxed text-muted-foreground">
           The code is in the congratulations email from your school. The button in that email still opens your account directly.
         </p>
+        <p className="mt-3 text-[13px]">
+          <Link href="/join" className="font-medium text-foreground hover:text-primary">
+            My university isn&apos;t listed
+          </Link>
+        </p>
       </div>
     </div>
   );

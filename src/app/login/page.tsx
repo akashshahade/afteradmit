@@ -9,7 +9,7 @@ import { AuthPortalLinks, rememberThisDevice } from "@/components/auth/auth-port
 import { AuthSignInExtra, AuthSignInIntro, AuthSplit } from "@/components/auth/auth-split";
 import { AuthEmailField, emailProblem } from "@/components/auth/auth-email-field";
 import { LogoLoader } from "@/components/brand/logo";
-import { hasPortalAccess } from "@/lib/auth-profile";
+import { hasPortalAccess, isUnlistedStudent, unlistedStudentPath, type Profile } from "@/lib/auth-profile";
 import { createClient } from "@/lib/supabase/client";
 
 function LoginForm() {
@@ -46,12 +46,40 @@ function LoginForm() {
       const {
         data: { user },
       } = await supabase.auth.getUser();
-      const { data: profile } = user
-        ? await supabase.from("profiles").select("role, onboarding_completed_at, all_portals").eq("id", user.id).maybeSingle()
+      let { data: profile } = user
+        ? await supabase
+            .from("profiles")
+            .select("role, onboarding_completed_at, all_portals, approval_status, requested_role, application_details, school_name")
+            .eq("id", user.id)
+            .maybeSingle()
         : { data: null };
 
+      const pendingSchool = user?.user_metadata?.unlisted_school;
+      if (
+        user &&
+        typeof pendingSchool === "string" &&
+        pendingSchool.trim() &&
+        profile &&
+        !profile.requested_role &&
+        !profile.school_name &&
+        !profile.onboarding_completed_at
+      ) {
+        const { data: registered, error: regError } = await supabase.rpc("register_independent_student", {
+          p_first_name: String(user.user_metadata?.first_name ?? ""),
+          p_last_name: String(user.user_metadata?.last_name ?? ""),
+          p_school_name: pendingSchool.trim(),
+          p_details: { program: user.user_metadata?.unlisted_program ?? null },
+        });
+        if (regError) throw regError;
+        profile = (Array.isArray(registered) ? registered[0] : registered) ?? profile;
+        await fetch("/api/access-requests/notify", { method: "POST" }).catch(() => {});
+      }
+
       let destination = nextPath;
-      if (hasPortalAccess(profile, "student") && profile?.role !== "student") {
+      const unlisted = unlistedStudentPath(profile as Profile | null);
+      if (isUnlistedStudent(profile) && unlisted) {
+        destination = unlisted;
+      } else if (hasPortalAccess(profile, "student") && profile?.role !== "student") {
         destination = nextPath.startsWith("/student") || nextPath.startsWith("/onboarding") ? nextPath : "/student";
       } else if (profile?.role === "university_admin") {
         destination = nextPath.startsWith("/university") ? nextPath : "/university";
@@ -121,6 +149,11 @@ function LoginForm() {
           </form>
 
           <AuthSignInExtra />
+          <p className="mt-4 text-center text-[13px] text-muted-foreground">
+            <Link href="/join" className="font-medium text-foreground hover:text-primary">
+              My university isn&apos;t listed
+            </Link>
+          </p>
           <AuthPortalLinks />
     </AuthSplit>
   );

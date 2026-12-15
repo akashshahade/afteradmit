@@ -391,7 +391,8 @@ function JourneyTab() {
         <div className="space-y-1 divide-y">
           <Row label="University">
             <div className="flex items-center gap-2 text-[13.5px]">
-              {profile?.school_name || "Not set yet"} <Badge variant="secondary">Managed by school</Badge>
+              {profile?.school_name || "Not set yet"}{" "}
+              {profile?.requested_role === "student" ? null : <Badge variant="secondary">Managed by school</Badge>}
             </div>
           </Row>
           <Row label="Program & term">

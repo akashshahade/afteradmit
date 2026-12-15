@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { Check, X, Building2, Store, Clock, ExternalLink, ShieldCheck, AlertTriangle } from "lucide-react";
+import { Check, X, Building2, Store, GraduationCap, Clock, ExternalLink, ShieldCheck, AlertTriangle } from "lucide-react";
 
 import { PageContainer, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
@@ -92,7 +92,7 @@ export default function AdminApprovalsPage() {
       <PageHeader
         eyebrow="Access control"
         title="Access approvals"
-        description="Vet university admin and partner onboarding applications before granting workspace access."
+        description="Vet university, partner, and student applications before granting access."
       />
 
       <section className="space-y-3">
@@ -111,6 +111,7 @@ export default function AdminApprovalsPage() {
           <div className="space-y-4">
             {pending.map((req) => {
               const isUni = req.requested_role === "university_admin";
+              const isStudent = req.requested_role === "student";
               const name = `${req.first_name ?? ""} ${req.last_name ?? ""}`.trim() || req.email;
               const d = req.application_details ?? {};
               const trust = emailTrust(req.email);
@@ -127,8 +128,8 @@ export default function AdminApprovalsPage() {
                           </Badge>
                         ) : null}
                         <Badge variant="outline" className="gap-1">
-                          {isUni ? <Building2 className="size-3" /> : <Store className="size-3" />}
-                          {isUni ? "University admin" : "Partner"}
+                          {isStudent ? <GraduationCap className="size-3" /> : isUni ? <Building2 className="size-3" /> : <Store className="size-3" />}
+                          {isStudent ? "Student" : isUni ? "University admin" : "Partner"}
                         </Badge>
                         <Badge
                           variant={trust.warn ? "secondary" : "outline"}
@@ -150,7 +151,7 @@ export default function AdminApprovalsPage() {
 
                   <div className="grid gap-x-6 gap-y-2 rounded-xl bg-muted/40 p-3.5 text-[13px] sm:grid-cols-2">
                     <div>
-                      <span className="text-muted-foreground">{isUni ? "University: " : "Company: "}</span>
+                      <span className="text-muted-foreground">{isStudent || isUni ? "University: " : "Company: "}</span>
                       <span className="font-medium">{req.requested_org_name || "—"}</span>
                     </div>
                     {d.website && (
@@ -179,6 +180,12 @@ export default function AdminApprovalsPage() {
                       <div>
                         <span className="text-muted-foreground">Department: </span>
                         <span className="font-medium">{d.department}</span>
+                      </div>
+                    )}
+                    {d.program && (
+                      <div>
+                        <span className="text-muted-foreground">Program: </span>
+                        <span className="font-medium">{d.program}</span>
                       </div>
                     )}
                     {d.annual_admits && (
@@ -268,7 +275,7 @@ export default function AdminApprovalsPage() {
                   </div>
                   <div className="text-[12.5px] text-muted-foreground">
                     {req.application_details?.reference ? `${req.application_details.reference} · ` : ""}
-                    {req.requested_role === "university_admin" ? "University admin" : "Partner"} ·{" "}
+                    {req.requested_role === "university_admin" ? "University admin" : req.requested_role === "student" ? "Student" : "Partner"} ·{" "}
                     {req.school_name || req.requested_org_name || "—"}
                     {req.rejection_reason ? ` · Note: ${req.rejection_reason}` : ""}
                   </div>
