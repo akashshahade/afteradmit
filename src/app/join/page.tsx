@@ -70,6 +70,7 @@ export default function JoinPage() {
       const already =
         !!error && /already registered|already exists|user_already_exists/i.test(`${error.message} ${(error as { code?: string }).code ?? ""}`);
       if (error && !already) throw error;
+      const existingAccount = already || (Array.isArray(data.user?.identities) && data.user.identities.length === 0);
 
       let session = data?.session ?? null;
       if (!session) {
@@ -78,6 +79,9 @@ export default function JoinPage() {
           password,
         });
         session = signedIn.session;
+      }
+      if (!session && existingAccount) {
+        throw new Error("This email already has an AfterAdmit account. Sign in with it, or use a different email.");
       }
 
       const details = { program: program.trim() || null };
@@ -99,6 +103,9 @@ export default function JoinPage() {
         const missing = /does not exist|schema cache|register_unlisted_student_by_email|register_independent_student/i.test(regError.message);
         if (missing) {
           throw new Error("We could not file this request yet. Please try again in a few minutes.");
+        }
+        if (/already has an AfterAdmit account|already set up|already approved/i.test(regError.message)) {
+          throw new Error("This email already has an AfterAdmit account. Sign in with it, or use a different email.");
         }
         throw regError;
       }
